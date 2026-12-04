@@ -199,3 +199,8 @@ The owner wants "everything OpenJarvis has, with a Halo theme", 100% local. Port
 ### D-043: Restore the version before OpenJarvis
 
 On 3 November 2026 the owner requested a rollback to the version that does not need Jarvis. Restore the documented 1.7.1 application, build and tests with a forward commit; retain Git history, release tags and historical release records. Existing OpenJarvis settings and user data are outside this repository rollback. The matching executable remains available in release v1.7.1.
+
+
+### D-044: Independent service setup
+
+Model setup can wait for first-run selection or fail while downloading. Microphone, voice and phone setup run on separate workers so they can finish independently. The status API reports component-specific setup messages. Detailed exceptions stay in the local startup log.

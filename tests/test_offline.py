@@ -700,6 +700,7 @@ class ApiTests(unittest.TestCase):
         data = json.loads(raw)
         self.assertEqual(status, 200)
         self.assertTrue(data['ai'])
+        self.assertEqual(data['startupErrors'], {})
         for key in ('alerts', 'voice', 'model', 'canPair'):
             self.assertIn(key, data)
 

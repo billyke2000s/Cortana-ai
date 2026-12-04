@@ -64,13 +64,14 @@ Against Ollama with the real `SYSTEM_PROMPT` and `TOOLS`, for **both** `qwen3.5:
 
 ## 4. UI check (Playwright/Chromium)
 
-Viewports: 320×568, 360×640, 390×844, 430×932, 844×390. Verify: panel above nav and face visible; pages open from tiles
-and nav; add/complete/delete objectives; memory add/forget; settings save; display panel Copy; no console errors.
+Run `python tests/browser_check.py`. The browser test uses the real local gateway, simulated Ollama and silent speech. It checks compact phone layouts, three desktop viewport sizes, and entering and leaving Display mode at 3840×2160. It also checks saved settings, avatar motion, conversation history and approvals.
 
 ## 5. Manual checklist (Windows release)
 
 - [ ] First launch on a clean data folder: Ollama/model, Whisper, Piper and voice download; window shows QR.
 - [ ] Mic: question → spoken streamed reply; mouth moves with Piper audio.
+- [ ] On a maximised window on the TV, enter Display mode and check the hologram, mic and transcript at viewing distance. Exit with Escape.
+- [ ] With model startup blocked in a test profile, check that the microphone and phone pairing still initialise and that the app identifies the model failure.
 - [ ] "Set a 1 minute timer" → chime + spoken alert; Objectives updates live.
 - [ ] "How do I build a table in Python?" → display panel with Copy.
 - [ ] "Pause the music" / "volume down" act on the PC; unticking PC controls stops them.

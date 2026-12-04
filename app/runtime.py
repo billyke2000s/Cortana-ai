@@ -278,7 +278,7 @@ class Runtime:
         self.ask_model=False;self.awaiting_choice=False;self.model_picked=threading.Event()
         self.hw=None;self.tag_exists={};self.pull={'active':False,'tag':None,'status':'','pct':0,'error':None}
         self.ollama_url=os.getenv('CORTANA_OLLAMA_URL','http://127.0.0.1:11434').rstrip('/')
-        self.ai_ready=False;self.stt_ready=False;self.status='Starting Cortana';self.error=None
+        self.ai_ready=False;self.stt_ready=False;self.status='Starting Cortana';self.error=None;self.startup_errors={}
         self.children=[];self.logs=[];self.closing=threading.Event();self.stt_lock=threading.Lock();self.ai_lock=threading.Lock();self.lifecycle_lock=threading.Lock()
         self.whisper=next((DATA/'whisper').rglob('whisper-cli.exe'),None) if (DATA/'whisper').exists() else None
         self.whisper_model=DATA/'ggml-base.en.bin'

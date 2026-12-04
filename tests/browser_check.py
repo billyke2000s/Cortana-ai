@@ -42,6 +42,18 @@ try:
                 assert page.locator('#app').bounding_box()['width']<=480
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'),width
             print('LAYOUT',width,height,'OK',flush=True)
+        page.set_viewport_size({'width':3840,'height':2160})
+        stage=page.locator('.stage').bounding_box()
+        page.click('#displayToggle')
+        assert page.get_attribute('#displayToggle','aria-pressed')=='true'
+        assert page.locator('.stage').bounding_box()['width'] > stage['width'] * 2
+        assert page.locator('#transcript').is_visible() and page.locator('#mic').is_visible()
+        assert not page.locator('#holoPanel').is_visible() and not page.locator('#nav').is_visible()
+        page.keyboard.press('Escape')
+        assert page.get_attribute('#displayToggle','aria-pressed')=='false'
+        assert page.locator('#nav').is_visible() and page.locator('#holoPanel').is_visible()
+        page.set_viewport_size({'width':1920,'height':1080})
+        print('4K DISPLAY MODE / RESTORE OK',flush=True)
         page.wait_for_function('window.CortanaAvatar?.ready',timeout=60000)
         page.evaluate("window.CortanaAvatar.setCharacter(1.8);window.CortanaAvatar.startSpeech([{time:0,duration:1,id:2}],()=>.6,1,'curious')")
         page.wait_for_function('window.CortanaAvatar.inspect().leftForearmAngle > .01')

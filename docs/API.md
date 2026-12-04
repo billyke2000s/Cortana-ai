@@ -31,6 +31,8 @@ Invalid → `403` pairing page.
  "canPair": true, "phoneReady": true, "error": null, "voice": "Natural voice ready.",
  "alerts": [{"id": 3, "kind": "timer", "text": "pasta"}], "chooseModel": false}
 ```
+`startupErrors`: object keyed by setup component. It contains short messages for failed components and a phone status when pairing is disabled. `error` retains the model startup message for existing clients.
+
 `chooseModel`: true on first launch while the server waits for the user to pick a model (`POST /api/models`); the PC page
 opens the "Choose your AI" panel while it's true.
 `alerts`: due, unannounced timers/reminders. Acknowledge each with `POST /api/objectives {"action":"ack","id":3}`.

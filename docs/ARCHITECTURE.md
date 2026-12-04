@@ -4,10 +4,7 @@
 
 ## Overview
 
-Cortana is a **local web app with a desktop launcher**. One Windows process (`Cortana.exe`, or `python app/launcher.py`)
-hosts everything: a Tk window, an HTTP server bound to `127.0.0.1`, and background threads that manage the AI (Ollama),
-speech recognition (whisper.cpp), the voice (Piper / CPU ZipVoice / Windows SAPI), storage (SQLite) and an optional phone tunnel.
-The interface is a static HTML/JS page served by that process and opened in the user's browser, or on a paired phone.
+Cortana runs a loopback HTTP server inside the Windows app. The main window uses WebView2. The separate Tk overlay is used during approved desktop control. A paired phone uses the same web interface through an optional HTTPS tunnel.
 
 ```text
 Browser / phone ──HTTPS tunnel (phone only)──┐
@@ -26,10 +23,9 @@ Browser / phone ──HTTPS tunnel (phone only)──┐
 
 | Thread / process | Started by | Lifetime | Purpose |
 |---|---|---|---|
-| Main thread | `launcher.main` | app | Tk window, QR rendering, event polling (`window.after`) |
+| Main thread | `launcher.main` | app | WebView2 desktop window |
 | HTTP server thread | `launcher.main` | app | `server.serve_forever()`; each request gets its own thread (`ThreadingHTTPServer`, daemon) |
-| Startup thread | `launcher.main` | until ready | `ensure_ai()` → `ensure_stt()` → `start_tunnel()` |
-| Voice prepare thread | startup | short | `voice.prepare()`: download Piper + voice, start Piper |
+| Setup workers | `launcher.start_services` | until ready or failed | Model, microphone, phone tunnel, voice and lip sync initialise independently |
 | Background thread | `launcher.main` | app | `Runtime.background_loop()`: every 5 min, 10-minute reminders for upcoming Google Calendar events (`calendar_tick`); every minute `proactive.tick` (new documents, finished downloads, daily briefing); every 2 s Windows balloons for due alerts, each in its own short thread |
 | `powershell` screenshot / clipboard image | `files.screenshot` / `clipboard_image` | per request (20 s timeout) | fixed scripts; PNG passed to Ollama, then deleted |
 | `ollama serve` | `Runtime.spawn` (only if not already running) | app | LLM server |
@@ -46,12 +42,8 @@ An Ollama instance that was already running before launch is left running.
 1. `Runtime()` creates the data folder and opens `cortana.db`, chooses the model (`CORTANA_MODEL` → setting → the hardware recommendation made in `ensure_ai()`),
    and creates the pairing token (persistent only in Tailscale mode).
 2. `AppServer` binds `127.0.0.1` (random port; fixed port 47817 in Tailscale mode); the URL is written to `launch-state.json`.
-3. Background: voice preparation starts in its own thread; then `ensure_ai()` (find/start/download Ollama, pull the model if
-   missing, fall back to 4B, preload with `num_ctx=6144`), `ensure_stt()` (download whisper.cpp v1.8.2 + `ggml-base.en.bin`),
-   `start_tunnel()` (Tailscale if chosen and available, else Cloudflare Quick Tunnel).
-4. The browser opens the local URL. The page polls `/api/status` every 4 s.
-
-Errors in startup set `runtime.error`, are shown in the window and page, and the traceback goes to `startup-error.log`.
+3. Separate workers prepare Ollama, Whisper, voice and lip sync. A fifth worker prepares phone pairing when enabled. Waiting for model choice or a component failure leaves the other workers free to complete.
+4. WebView2 opens the local URL. The page polls `/api/status` every 4 seconds. The status response includes a short message for each failed component. Tracebacks are written to `startup-error.log` with the component name.
 
 ## Request flow: one spoken question
 

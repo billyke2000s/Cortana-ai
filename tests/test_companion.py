@@ -596,6 +596,61 @@ class FullAccessSettingsTests(unittest.TestCase):
         self.request('POST','/api/settings',{'full_access':False})
 
 class LauncherTests(unittest.TestCase):
+    def test_startup_services_run_independently_and_report_separate_failures(self):
+        from types import SimpleNamespace
+        import launcher
+
+        for fail in ('model', 'microphone', 'phone'):
+            with self.subTest(fail=fail), tempfile.TemporaryDirectory() as tmp:
+                calls = set()
+                def run(name):
+                    calls.add(name)
+                    if name == fail:
+                        raise RuntimeError('Injected startup failure')
+                rt = SimpleNamespace(
+                    closing=threading.Event(), startup_errors={}, error=None,
+                    voice=SimpleNamespace(prepare=lambda: run('voice')),
+                    lips=SimpleNamespace(prepare=lambda update: run('lip sync')),
+                    ensure_ai=lambda: run('model'), ensure_stt=lambda: run('microphone'),
+                    start_tunnel=lambda: run('phone'), update=lambda text: None,
+                    report=lambda text: None,
+                )
+                with patch.object(launcher, 'DATA', Path(tmp)):
+                    for worker in launcher.start_services(rt, no_tunnel=False):
+                        worker.join(timeout=2)
+                        self.assertFalse(worker.is_alive())
+                self.assertEqual(calls, {'model', 'microphone', 'phone', 'voice', 'lip sync'})
+                self.assertEqual(set(rt.startup_errors), {fail})
+                self.assertEqual(rt.error, rt.startup_errors.get('model'))
+                log = (Path(tmp) / 'startup-error.log').read_text()
+                self.assertIn(fail + ':', log)
+                self.assertIn('Injected startup failure', log)
+                self.assertNotIn('Injected startup failure', rt.startup_errors[fail])
+
+    def test_microphone_can_start_while_model_is_waiting(self):
+        from types import SimpleNamespace
+        import launcher
+
+        release_model = threading.Event()
+        microphone_ready = threading.Event()
+        rt = SimpleNamespace(
+            closing=threading.Event(), startup_errors={}, error=None,
+            voice=SimpleNamespace(prepare=lambda: None),
+            lips=SimpleNamespace(prepare=lambda update: None),
+            ensure_ai=lambda: release_model.wait(5), ensure_stt=microphone_ready.set,
+            start_tunnel=lambda: self.fail('Phone pairing was disabled'),
+            update=lambda text: None, report=lambda text: None,
+        )
+        workers = launcher.start_services(rt, no_tunnel=True)
+        try:
+            self.assertTrue(microphone_ready.wait(2))
+            self.assertTrue(next(worker for worker in workers if worker.name=='setup-model').is_alive())
+            self.assertIn('disabled', rt.startup_errors['phone'])
+        finally:
+            release_model.set()
+            for worker in workers:
+                worker.join(timeout=2)
+
     def test_crash_log_and_old_unpack_cleanup(self):
         import launcher
         with tempfile.TemporaryDirectory() as tmp,patch.object(launcher,'DATA',Path(tmp)/'data'):

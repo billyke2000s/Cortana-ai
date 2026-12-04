@@ -4,64 +4,26 @@
 
 <br>
 
-<img src="https://img.shields.io/badge/platform-Windows%2010%20%7C%2011-0a3a8a?style=for-the-badge&logo=windows&logoColor=white" alt="Windows">
-<img src="https://img.shields.io/badge/python-3.11%2B-1d5fa8?style=for-the-badge&logo=python&logoColor=white" alt="Python 3.11+">
-<img src="https://img.shields.io/badge/AI-Qwen%203.5%20via%20Ollama-5cc8ff?style=for-the-badge&logo=ollama&logoColor=white" alt="Qwen 3.5 via Ollama">
-<img src="https://img.shields.io/badge/runs-100%25%20local-3df58a?style=for-the-badge" alt="100% local">
-<br>
-<img src="https://img.shields.io/badge/voice-Piper-7fd4ff?style=flat-square" alt="Piper">
-<img src="https://img.shields.io/badge/ears-Whisper.cpp-7fd4ff?style=flat-square" alt="Whisper.cpp">
-<img src="https://img.shields.io/badge/3D-Three.js-7fd4ff?style=flat-square&logo=threedotjs&logoColor=white" alt="Three.js">
-<img src="https://img.shields.io/badge/offline%20tests-135%20checks-3df58a?style=flat-square" alt="135 offline tests; one skipped in the latest local run">
-<img src="https://img.shields.io/badge/AI%20agents-read%20AGENTS.md-ffb35c?style=flat-square" alt="AI agents: read AGENTS.md">
+# Cortana AI
 
-### Your PC is the core. Your phone is the display.
+Cortana is a Windows desktop assistant with an animated 3D character. It uses Ollama for local chat, whisper.cpp for speech recognition and Piper for speech output. On a widescreen desktop, **Display mode** enlarges the hologram and transcript for a TV or second monitor.
 
-Current source uses the restored 1.7.1 standalone runtime with gateway corrections made on 3 November 2026. No OpenJarvis installation is required. Wake-word bursts go through local Whisper. The reference voice is experimental, slower than Piper, and may skip words. See [release verification](docs/STATUS.md).
+Model inference and speech processing run on the Windows PC. Initial downloads, web and weather requests, calendar sync and optional phone pairing use the network.
 
-**A holographic voice assistant that thinks, listens, speaks and remembers, entirely on your own computer.**<br>
-No cloud AI. No subscription. No account. Your conversations never leave your PC.
-
-[**Quick start**](#-quick-start) · [**Features**](#-what-she-can-do) · [**How it works**](#-how-it-works) · [**Docs**](#-documentation) · [**For AI agents**](AGENTS.md)
+[**Quick start**](#-quick-start) · [**Features**](#features) · [**How it works**](#-how-it-works) · [**Docs**](#-documentation) · [**For AI agents**](AGENTS.md)
 
 </div>
 
 ---
 
-<table>
-<tr>
-<td width="42%" align="center">
-<img src="docs/assets/demo.gif" alt="Animated demo of the interface: asking a question, the display panel sliding up, then the Objectives, Memory, Mission Briefing and Systems pages" width="300">
-<br><sub><i>Real interface, recorded with demo data.</i></sub>
-</td>
-<td width="58%">
-
-### ⚡ At a glance
-
-- 🗣️ **Talk naturally.** Tap the mic or just say *"Hey Cortana"*.
-- 🌊 **She answers while she's still thinking.** Replies stream sentence by sentence, with latency depending on your PC and selected voice.
-- 🧠 **Smart and private.** Qwen 3.5 runs on your graphics card through Ollama. She **detects your GPU and recommends the best model it can run**, greys out ones that are too big, and downloads your pick with a progress bar.
-- 📚 **She works with your PC.** Reads your PDFs, Word docs and slides ("summarise this", "quiz me on chapter 3"), looks at your screen ("what's this error?"), uses your clipboard, finds files, and books calendar events with reminders. All on your PC.
-- 🛠️ **She can actually do things:** timers, reminders, a to-do list, long-term memory, weather, web search (no key needed), your calendar, and media/volume/app control on your PC.
-- 🖥️ **Holographic display panel.** Code, tables and step-by-step answers slide up on screen instead of being read aloud, with syntax colours and a **Copy** button.
-- 📱 **Your phone becomes the screen.** Scan a QR code and the same interface runs on your phone, still powered by your PC.
-- 🌀 **A living hologram.** A fully rigged 3D Cortana blinks, looks around, reacts while listening and thinking, and lip-syncs to her voice.
-- 🎙️ **PC voices.** Fast Piper, Windows fallback, or the experimental reference voice. Setup offers Normal/Expressive movement and previews. Neural speech uses local audio-aligned mouth cues.
-
-</td>
-</tr>
-</table>
-
----
-
-## ✨ What she can do
+## Features
 
 | | Ability | Say something like… | Where it shows up |
 |:-:|---|---|---|
 | ⏱️ | **Timers** | *"Set a 10 minute timer for the pasta."* | Objectives page · chime + spoken alert |
 | ⏰ | **Reminders** | *"Remind me to call mum at 6pm."* | Objectives page · spoken when due |
 | ✅ | **To-do list** | *"Add 'order a keyboard' to my list."* · *"Mark the keyboard as done."* | Objectives page |
-| 🧠 | **Long-term memory** | *"Remember my dog is called Max."* · *"Forget about the dog."* | Memory page · used in every answer |
+| 🧠 | **Long-term memory** | *"Remember my dog is called Max."* · *"Forget about the dog."* | Memory page · uses relevant saved facts |
 | 🌦️ | **Weather** | *"What's the weather like tomorrow?"* | Mission Briefing |
 | 🔎 | **Web search** | *"When was Halo released?"* | Display panel, with sources |
 | 📄 | **Read your files** | Drop a PDF/Word/PowerPoint into Chat (📎) · *"Summarise this."* · *"What does the brief say about deadlines?"* · *"Quiz me on chapter 3."* | Chat · Memory → Documents |
@@ -80,7 +42,7 @@ No cloud AI. No subscription. No account. Your conversations never leave your PC
 | 🩺 | **PC health** | *"Why is my PC so slow?"* · *"Something keeps crashing."* | Disk, memory, CPU, biggest programs, recent crashes |
 | ✉️ | **Email drafts** | *"Email my landlord that the boiler is fixed."* | Approval card → draft in your mail app (you press Send) |
 | 🖼️ | **Pictures** | 📎 a screenshot or photo · *"What does this error mean?"* | Read by the local Qwen model, not saved |
-| 🖱️ | **Full access** (opt-in, PC only) | *"Play something chill on Spotify."* · *"Install VLC."* · *"Turn on dark mode."* | She runs approved commands, or uses the mouse and keyboard herself after you approve the task · move your mouse to take over |
+| 🖱️ | **Full access** (opt-in, PC only) | *"Play something chill on Spotify."* · *"Install VLC."* · *"Turn on dark mode."* | She runs approved commands, or uses the mouse and keyboard herself after you approve the task · press Escape to stop desktop control |
 | 🧠 | **Deep thinking** | 🧠 in Chat, or *"Think carefully about which laptop to buy."* | Slower, more careful answers |
 
 > Abilities can be switched off in **Systems** (*Screen, clipboard and file access* has its own switch). File search opens only files she just found or made, and refuses programs, scripts and shortcuts. Optional **Full access** separately supports approved commands and desktop tasks on the PC; it is off by default. Screenshots and pictures go to the local AI.
@@ -99,7 +61,7 @@ No cloud AI. No subscription. No account. Your conversations never leave your PC
 <summary><b>🔬 The 20-second technical tour</b></summary>
 <br>
 
-1. **`launcher.py`** opens a small window, starts a local web server on `127.0.0.1`, and prepares the AI, speech recognition, voice and phone link in the background.
+1. **`launcher.py`** opens the WebView2 desktop window, starts a loopback server, and starts the model, microphone recognition, speech output and phone pairing independently.
 2. **`server.py`** is the only door in. It serves the page, checks every request (local PC, or a phone paired via QR cookie), and blocks cross-site requests and private files.
 3. **`runtime.py`** sends your conversation to **Ollama** with a list of **tools**. As the model streams, a sentence splitter turns text into spoken sentences, and anything meant for the eyes (after a `[[SCREEN]]` marker, or any code or table) goes to the display panel instead.
 4. **`tools.py`** runs the abilities; **`store.py`** keeps memory, objectives and settings in a local SQLite file.
@@ -132,7 +94,7 @@ Full details: [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [API.md](docs/API.md) �
 
 ## 🚀 Quick start
 
-> **You need:** Windows 10/11 · an NVIDIA GPU with 8 GB is ideal (it runs on less with the 4B model) · [Ollama](https://ollama.com) (installed automatically if missing) · Chrome or Edge.
+> **You need:** Windows 10 or 11 and the Microsoft Edge WebView2 Runtime. Cortana can fetch [Ollama](https://ollama.com) on first launch. A 4B model is a starting point for an 8 GB GPU.
 
 ### Option A: build the one-file app
 
@@ -150,13 +112,15 @@ pip install -r requirements.txt
 python app/launcher.py
 ```
 
-**First launch** asks which AI model to use (each Qwen model is rated for your graphics card, the best fit is marked ★ RECOMMENDED, and ones too big for your PC are disabled), then downloads what's missing and remembers it: Ollama and the chosen model, Whisper (~150 MB), and Piper with a voice (~85 MB). Keep the small Cortana window open while you use her.
+**First launch.** Pick a model when Cortana asks. Missing components download as needed. If a component fails, the window reports which one needs attention. Technical details are in `%LOCALAPPDATA%\CortanaAI\startup-error.log`.
+
+**TV or second monitor.** Move the Cortana window onto that screen, maximise it, and choose **Display mode**. The enlarged view shows the hologram, transcript, status and mic. Press **Escape** or choose **Exit display mode** to return to the desktop controls.
 
 <details>
 <summary><b>📱 Use it on your phone</b></summary>
 <br>
 
-1. Start Cortana on the PC. The window shows a **QR code**.
+1. Start Cortana on the PC. Open the menu and look for the pairing QR code once the phone connection is ready.
 2. Scan it with your phone camera and open the link.
 3. Allow the microphone when asked. Add it to your home screen for an app-like feel.
 
@@ -250,16 +214,10 @@ cortana-ai/
 ## 🧪 Tests
 
 ```bash
-python -m unittest discover -s tests -v     # 135 tests, no GPU or external internet needed; uses localhost
+python -m unittest discover -s tests -v
 ```
 
-They cover the sentence streamer, storage, every tool, model recommendations, calendar parsing, the whole HTTP API (streaming chat with tool calls, objectives, memory, settings) and the security rules, including a regression test for phone QR pairing. See [TESTING.md](docs/TESTING.md).
-
----
-
-## 🤖 Working on this with an AI?
-
-Point it at **[AGENTS.md](AGENTS.md)** first. It's a strict rulebook (security invariants, API contracts, a file map, step-by-step checklists for every kind of change, and a list of mistakes already made once) written so an AI assistant can change this project without breaking it. `CLAUDE.md`, `GEMINI.md` and `.github/copilot-instructions.md` all point there.
+The offline tests cover the gateway, request handling, local data and startup failure recovery. See [release verification](docs/STATUS.md) for observed results and [TESTING.md](docs/TESTING.md) for Windows checks. Contributors can find project conventions in [AGENTS.md](AGENTS.md).
 
 ---
 
@@ -270,5 +228,3 @@ Point it at **[AGENTS.md](AGENTS.md)** first. It's a strict rulebook (security i
 - **Cortana**, **Halo**, **UNSC** and **Master Chief** are trademarks of Microsoft. This is an unofficial, non-commercial fan project, not affiliated with or endorsed by Microsoft, 343 Industries or Bungie.
 - **Repository visibility:** GitHub reported this repo public on 1 November 2026. This release does not change visibility. It contains the supplied character model and reference profile; see AGENTS.md for contributor restrictions.
 - **Licence:** none has been chosen yet, so by default all rights are reserved by the author. Add a `LICENSE` file to change that.
-
-<div align="center"><br><sub>Built with an unreasonable amount of blue glow.</sub></div>

@@ -6,13 +6,13 @@
 
 - Python 3.11+ (64-bit) from python.org, with "Add to PATH".
 - [Ollama](https://ollama.com), or let Cortana download it on first run. Models: `ollama pull qwen3.5:9b` and `ollama pull qwen3.5:4b`.
-- Chrome or Edge.
+- Microsoft Edge WebView2 Runtime.
 
 ## Run from source
 
 ```powershell
 pip install -r requirements.txt
-python app/launcher.py                 # window + browser, Cloudflare phone link
+python app/launcher.py                 # WebView2 window with an optional phone link
 python app/launcher.py --no-tunnel     # PC only
 python app/launcher.py --headless --no-open --port 8777   # no window; prints status lines (used by tests/live_check.py)
 ```
