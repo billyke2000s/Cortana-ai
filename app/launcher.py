@@ -47,6 +47,49 @@ def open_desktop(url):
                     continue
     webbrowser.open(url)
 
+def start_services(runtime, no_tunnel):
+    """Start each optional service without depending on the others' readiness."""
+    failures = {
+        'model': 'The local model could not start. Check Ollama and restart Cortana.',
+        'microphone': 'Speech recognition could not start. You can still type a message.',
+        'phone': 'Phone pairing could not start. Check your connection and restart Cortana.',
+    }
+
+    def start(name, initialise):
+        if runtime.closing.is_set():
+            return
+        try:
+            initialise()
+        except Exception:
+            if runtime.closing.is_set():
+                return
+            detail = traceback.format_exc()
+            message = failures.get(name, 'Could not prepare ' + name + '.')
+            runtime.startup_errors[name] = message
+            if name == 'model':
+                runtime.error = message
+            runtime.report(message)
+            with (DATA / 'startup-error.log').open('a', encoding='utf8') as log:
+                log.write(name + ':\n' + detail + '\n')
+
+    services = {
+        'voice': runtime.voice.prepare,
+        'lip sync': lambda: runtime.lips.prepare(runtime.update),
+        'model': runtime.ensure_ai,
+        'microphone': runtime.ensure_stt,
+    }
+    if not no_tunnel:
+        services['phone'] = runtime.start_tunnel
+    else:
+        runtime.startup_errors['phone'] = 'Phone pairing is disabled for this run.'
+    workers = [threading.Thread(target=start, args=(name, initialise),
+                               name='setup-' + name, daemon=True)
+               for name, initialise in services.items()]
+    for worker in workers:
+        worker.start()
+    return workers
+
+
 def main():
     import argparse
     if sys.stdout is None:sys.stdout=open(os.devnull,'w')   # the windowed exe has no console; --headless prints status lines
@@ -62,21 +105,7 @@ def main():
     runtime.local_url=f'http://127.0.0.1:{server.server_address[1]}'
     threading.Thread(target=server.serve_forever,daemon=True).start()
     (DATA/'launch-state.json').write_text(json.dumps({'url':runtime.local_url,'pid':os.getpid()}))
-    def startup():
-        try:
-            threading.Thread(target=runtime.voice.prepare,daemon=True).start()   # voice downloads/warms up alongside the AI
-            def auxiliaries():
-                runtime.lips.prepare(runtime.update)
-            threading.Thread(target=auxiliaries,daemon=True).start()
-            runtime.ensure_ai()
-            if runtime.closing.is_set():return
-            runtime.ensure_stt()
-            if runtime.closing.is_set():return
-            if not args.no_tunnel:runtime.start_tunnel()
-            else:runtime.update('Ready on this PC. Phone connection disabled for this run.')
-        except Exception as e:
-            runtime.error=str(e);runtime.update('Setup needs attention: '+str(e));(DATA/'startup-error.log').write_text(traceback.format_exc(),encoding='utf8')
-    threading.Thread(target=startup,daemon=True).start()
+    start_services(runtime, args.no_tunnel)
     threading.Thread(target=runtime.background_loop,daemon=True).start()   # calendar reminders
     if args.headless and not args.no_open:open_desktop(runtime.local_url)
     if args.headless:

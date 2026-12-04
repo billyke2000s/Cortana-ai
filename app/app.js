@@ -1,5 +1,5 @@
 const $=id=>document.getElementById(id);
-const app=$('app'),out=$('transcript'),label=$('listenLabel'),mic=$('mic');
+const app=$('app'),out=$('transcript'),label=$('listenLabel'),mic=$('mic'),displayToggle=$('displayToggle');
 const clientId=crypto.randomUUID?.().replaceAll('-','')||Math.random().toString(36).slice(2);
 let pendingImages=[],pendingConfirm=null,deepThinking=false,activeJob=null,turnStarted=0,playingText='',restorePromise=null,restored=false,modePreviewUntil=0;
 const wake={on:false,stream:null,input:null,node:null,busy:false,pending:null};
@@ -95,14 +95,14 @@ async function send(text){
  const id=requestId;
  try{await unlockAudio();}catch{}
  if(id!==requestId)return;
- if(!capabilities.ai){error(capabilities.status||'The assistant is still starting. Check the launcher.');return;}
+ if(!capabilities.ai){error(capabilities.startupErrors?.model||capabilities.status||'The assistant is still starting. Check the launcher.');return;}
  controller=new AbortController();setState('thinking','CORTANA IS THINKING…');
  const messages=[...history,{role:'user',content:text}].slice(-18),q=queue=new SpeechQueue(id);let spoken='';
  const handle=ev=>{
   if(ev.type==='sentence'){spoken+=(spoken?' ':'')+ev.text;out.textContent=spoken;out.scrollTop=out.scrollHeight;q.add(ev.text);turn.text=spoken;chatChanged();}
   else if(ev.type==='tool'){if(state==='thinking')label.textContent=ev.label+'…';turn.working=ev.label;chatChanged();}
   else if(ev.type==='screen'){turn.screen=ev.markdown;holoLast=ev.markdown;if(holoPage==='chat')chatChanged();else showScreen(ev.markdown);}   // in Chat, the card goes inline
-  else if(ev.type==='confirm'){(turn.confirms??=[]).push({id:ev.id,name:ev.name,label:ev.label,summary:ev.summary,detail:ev.detail,state:'waiting'});pendingConfirm=ev.id;chatChanged();if(holoPage!=='chat')window.CortanaPages?.open('chat');}
+  else if(ev.type==='confirm'){setDisplayMode(false);(turn.confirms??=[]).push({id:ev.id,name:ev.name,label:ev.label,summary:ev.summary,detail:ev.detail,state:'waiting'});pendingConfirm=ev.id;chatChanged();if(holoPage!=='chat')window.CortanaPages?.open('chat');}
   else if(ev.type==='refresh')document.dispatchEvent(new CustomEvent('cortana:refresh',{detail:{what:ev.what}}));
   else if(ev.type==='done')history=[...messages,{role:'assistant',content:ev.raw||ev.reply}].slice(-18);
   else if(ev.type==='error')throw Error(ev.error);
@@ -137,7 +137,7 @@ function encodeWav(chunks,rate){
 async function listen(){
  if(recording){recording.finish();return;}
  stop();const id=requestId;
- if(!capabilities.transcription){error('Microphone recognition is still starting. You can type while it loads.');return;}
+ if(!capabilities.transcription){error(capabilities.startupErrors?.microphone||'Microphone recognition is still starting. You can type while it loads.');return;}
  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia){error('Open the secure phone link from the QR code to use the microphone.');return;}
  let stream=null;
  try{
@@ -178,7 +178,7 @@ applySettings();document.addEventListener('cortana:avatar-ready',applySettings);
 mic.addEventListener('click',listen);
 document.querySelector('[aria-label="Type a message"]').addEventListener('click',()=>navigate('chat'));
 
-document.querySelector('.menu-btn').addEventListener('click',()=>navigate('settings'));
+document.querySelector('.menu-btn').addEventListener('click',()=>{setDisplayMode(false);navigate('settings');});
 const sideButtons=document.querySelectorAll('.side-btn');if(sideButtons[1]){sideButtons[1].setAttribute('aria-label','Stop speech');sideButtons[1].addEventListener('click',stop);}
 function info(title,text){$('infoTitle').textContent=title;$('infoText').textContent=text;openDialog('infoDialog');}
 function navigate(target){
@@ -199,26 +199,36 @@ clock();setInterval(clock,60000);
 const heights=[3,3,10,14,6,22,12,28,8,34,40,34,8,28,12,22,6,14,10,3,3];
 heights.forEach((h,i)=>{const s=document.createElement('span');if(h<=3)s.className='dot';s.style.setProperty('--h',h+'px');s.style.setProperty('--dl',(-i*.09)+'s');$('wave').appendChild(s);});
 for(let i=0;i<24;i++){const p=document.createElement('i');p.style.left=(12+Math.random()*76)+'%';p.style.top=(15+Math.random()*65)+'%';p.style.setProperty('--d',(5+Math.random()*5)+'s');p.style.setProperty('--dl',(-Math.random()*8)+'s');$('particles').appendChild(p);}
+function setDisplayMode(enabled){
+ document.body.classList.toggle('display-mode',enabled);
+ displayToggle.setAttribute('aria-pressed',String(enabled));
+ displayToggle.textContent=enabled?'Exit display mode':'Display mode';
+}
+displayToggle.addEventListener('click',()=>setDisplayMode(!document.body.classList.contains('display-mode')));
 let statusBusy=false,shownQR=false;
 async function refreshStatus(){
  if(statusBusy)return;statusBusy=true;
  try{const r=await fetch('/api/status');if(!r.ok)throw Error('Connection lost');capabilities=await r.json();
   if(performance.now()>modePreviewUntil)applyMode(capabilities.expressionMode);
-  $('connectionNote').textContent=capabilities.ai?'Connected to your PC':capabilities.status||'Starting assistant...';
-  $('aiInfo').textContent=capabilities.ai?'Local assistant: '+capabilities.model:capabilities.status;
-  $('statusText').textContent=capabilities.ai?'ONLINE':'STARTING';
+  const setup=capabilities.startupErrors||{};
+  const modelStatus=setup.model||(capabilities.chooseModel?'Choose a local model to start.':'Starting the local model…');
+  $('connectionNote').textContent=setup.model||setup.microphone||setup.voice||(capabilities.ai?'Connected to your PC':modelStatus);
+  $('aiInfo').textContent=capabilities.ai?'Local assistant: '+capabilities.model:modelStatus;
+  $('statusText').textContent=capabilities.ai?'ONLINE':setup.model?'MODEL OFFLINE':'STARTING';
   announceAlerts(capabilities.alerts||[]);
+  if(capabilities.chooseModel||capabilities.choosePersonality)setDisplayMode(false);
+  displayToggle.disabled=Boolean(capabilities.chooseModel||capabilities.choosePersonality);
   // First launch: keep the model chooser up (Systems also contains it) until a model is picked.
   if(capabilities.chooseModel&&capabilities.canPair&&window.CortanaDisplay?.page!=='settings')window.CortanaPages?.open('choose-model');
   if(!capabilities.chooseModel&&capabilities.choosePersonality&&capabilities.canPair&&window.CortanaDisplay?.page!=='setup')window.CortanaPages?.open('setup');
   $('phoneSection').hidden=!capabilities.canPair;
   if(capabilities.canPair&&capabilities.phoneReady&&!shownQR){$('phoneQR').src='/api/phone-qr';$('phoneQR').hidden=false;shownQR=true;$('phoneHelp').textContent='Scan with your phone camera. Keep the PC launcher open.';}
-  if(capabilities.canPair&&!capabilities.phoneReady){$('phoneQR').hidden=true;shownQR=false;$('phoneHelp').textContent=capabilities.error||'Preparing your secure phone connection...';}
+  if(capabilities.canPair&&!capabilities.phoneReady){$('phoneQR').hidden=true;shownQR=false;$('phoneHelp').textContent=setup.phone||'Preparing your secure phone connection...';}
  }catch{$('connectionNote').textContent='Connection lost. Keep the Cortana app open on your PC.';$('statusText').textContent='OFFLINE';capabilities.ai=false;capabilities.transcription=false;}
  finally{statusBusy=false;}
 }
 refreshStatus();setInterval(refreshStatus,4000);
-addEventListener('keydown',e=>{if(e.key==='Escape')stop();});
+addEventListener('keydown',e=>{if(e.key==='Escape'){setDisplayMode(false);stop();}});
 addEventListener('pagehide',stop);
 // An existing assistant can provide replies using this API without replacing the UI.
 function note(text,error=false){chatLog.push({role:'system',text,error});chatChanged();}

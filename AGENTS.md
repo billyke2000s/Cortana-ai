@@ -43,7 +43,7 @@ storage, tools); a phone can open the same page through a paired HTTPS tunnel. S
 
 | File | Responsibility | Never put here |
 |---|---|---|
-| `app/launcher.py` | Entry point. Creates `Runtime` and `AppServer`, starts startup thread (voice, AI, STT, tunnel), Tk window with QR. | Business logic, HTTP handling |
+| `app/launcher.py` | Entry point. Creates `Runtime` and `AppServer`, starts independent setup workers and the WebView2 window. | Business logic, HTTP handling |
 | `app/server.py` | **The only HTTP surface.** Auth (`authorised`, `local`), file whitelist, all `/api/*` routes, NDJSON streaming, settings/objectives/memory actions, briefing. | Model calls, tool logic |
 | `app/runtime.py` | `Runtime`: Ollama/Whisper/tunnel lifecycle, model selection & fallback, `SYSTEM_PROMPT`, `system_prompt()`, `SpokenStream`, `chat_stream()`, `transcribe()`. Also download/extract helpers and QR. | HTTP parsing, UI strings for pages |
 | `app/tools.py` | `TOOLS` (schemas the model sees), `TOOL_LABELS`, `CHANGES`, `run()` dispatcher, weather/search/PC/calendar implementations. | Anything that runs arbitrary commands |
@@ -102,7 +102,7 @@ The model speaks a short summary, then writes a line `[[SCREEN]]`, then Markdown
 
 ### 3.4 Status: `GET /api/status`
 
-Keys the client relies on: `ai`, `transcription`, `timedSpeech`, `model`, `status`, `canPair`, `phoneReady`, `error`, `voice`, `voiceReady`, `alerts`.
+Keys the client relies on: `ai`, `transcription`, `timedSpeech`, `model`, `status`, `canPair`, `phoneReady`, `error`, `startupErrors`, `voice`, `voiceReady`, `alerts`.
 `alerts` = due, unannounced timers/reminders `{id, kind, text}`; the client acknowledges with `POST /api/objectives {action:"ack"}`.
 
 ### 3.5 Settings keys (SQLite `settings` table)

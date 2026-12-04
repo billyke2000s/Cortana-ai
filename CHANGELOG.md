@@ -2,6 +2,16 @@
 
 All notable changes. Dates are UK time.
 
+## Unreleased
+
+- Start the model, microphone, voice and phone connection independently. Show setup failures against the affected component and record details in the local startup log.
+- Add a widescreen display mode for the hologram, transcript and microphone. Keep the settings panel clear of bottom navigation in shorter desktop windows.
+- Clarify Windows setup, network use and the scope of release checks in the documentation.
+
+## [1.7.4] - 2026-11-26
+
+- Add a two-column layout for wide desktop windows and retain the compact mobile layout.
+
 ## [1.7.3] - 2026-11-26
 
 - Restore the original animated holographic interface in an embedded WebView2 desktop window. Remove the replacement Tk chat from the launch path, retaining the independent control indicator and Escape stop.

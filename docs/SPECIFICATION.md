@@ -8,6 +8,8 @@ Post-rollback gateway corrections: HEAD requests obey pairing and the static whi
 
 ## 1. States
 
+Model setup, speech recognition and phone pairing run independently. A microphone setup failure leaves typed input available when the model is ready. Phone pairing errors appear by the QR code. On a widescreen desktop, **Display mode** enlarges the hologram and transcript in the current window. Escape exits the view and stops the active turn. An approval request returns to the desktop layout so the approval card is visible.
+
 The page is always in exactly one state, shown in the label under the hologram:
 
 | State | Label | Entered when | Left when |

@@ -1,6 +1,14 @@
 # Status
 
-_Last updated: 3 November 2026._
+_Last updated 4 December 2026._
+
+## Unreleased desktop and startup changes
+
+- The Linux offline suite passed 139 checks. The startup tests injected failures into model, microphone and phone setup, then checked that the other services still started.
+- The Chromium browser suite passed at phone and desktop sizes, including Display mode at 3840×2160. It used the local gateway, simulated Ollama and silent speech.
+- **[Unverified]** This change has not been run as a packaged Windows executable with a real microphone, local model, voice or phone connection.
+
+The entries below record checks from earlier builds.
 
 ## Post-rollback gateway review
 
