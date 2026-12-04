@@ -2,7 +2,7 @@
 
 All notable changes. Dates are UK time.
 
-## Unreleased
+## [1.7.5] - 2026-12-04
 
 - Start the model, microphone, voice and phone connection independently. Show setup failures against the affected component and record details in the local startup log.
 - Add a widescreen display mode for the hologram, transcript and microphone. Keep the settings panel clear of bottom navigation in shorter desktop windows.
