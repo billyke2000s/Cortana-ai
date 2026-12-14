@@ -4,6 +4,8 @@ _Last updated 14 December 2026._
 
 ## 1.8.3: live OpenJarvis progress and in-app setup (D-047)
 
+**Released:** [v1.8.3](https://github.com/billyke2000s/Cortana-ai/releases/tag/v1.8.3), built from `b7b9c2a` in Actions run 49221063795 (UI check, Windows build + offline suite, real `qwen3.5:4b` and `qwen3.5:9b` model checks: all passed). `Cortana.exe` SHA-256 `f659c1097a0b120614f54ccca20641ac93906e48ecf138165aa5c90b3a69e43e`.
+
 - Offline suite on Linux: 170 tests, OK. New: live tool labels and one spoken acknowledgement from a fake OpenJarvis events feed; replies without the feed; the Systems checklist; the updater run with real git against temporary repositories and a fake uv (update, already up to date, the user's own edits left alone and nothing stashed, missing download).
 - End-to-end on Linux with real upstream OpenJarvis (2bc027f) and a fake model that calls a tool: Cortana's events client received `calculator` as a tool event before the answer text.
 - Against real upstream OpenJarvis: the trimmed starter tools loaded (9 tools, 3,893 characters of tool descriptions per model call, down from 17 tools and 9,036). Offline suite: 172 tests, OK. The first v1.8.3 build (run 49219607395) failed 3 updater tests on Windows: the fake uv was a POSIX script, tests read the real home folder (Windows uses `USERPROFILE`), and winget's "already installed" exit code stopped the update. All three were fixed, and a test was added for winget's "already installed".
