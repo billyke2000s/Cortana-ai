@@ -2,7 +2,7 @@
 
 _Last updated 14 December 2026._
 
-## Unreleased: OpenJarvis brain restored (D-045)
+## 1.8.1: OpenJarvis brain restored (D-045)
 
 - Offline suite on Linux: `python -m unittest discover -s tests` ran 156 tests, OK. This includes the 1.8 OpenJarvis tests (with a fake OpenJarvis server) and a new check of the starter config's system prompt.
 - End-to-end on Linux against real upstream OpenJarvis (commit 2bc027f, installed with the `server` extra) and the test Ollama: Cortana's starter config loaded (agent `orchestrator`, model `qwen3.5:9b`, 17 tools); `/health`, `/v1/info`, `/v1/approvals/pending` and streamed chat worked through `app/openjarvis.py`; the system prompt starts with Cortana's identity, not OpenJarvis's. With Windows-MCP added, the config still loaded; OpenJarvis logged that it couldn't reach Windows-MCP because `uvx` isn't available on Linux. It carried on without it.
