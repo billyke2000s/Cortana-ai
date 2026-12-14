@@ -2,6 +2,12 @@
 
 All notable changes. Dates are UK time.
 
+## [1.8.2] - 2026-12-14
+
+- With the OpenJarvis brain and Full access both on, OpenJarvis now gets full PC control through Windows-MCP: commands (PowerShell), files, registry, processes, mouse and keyboard, with no approval card (owner request). It is set up automatically when both switches are on; an older restricted setup is upgraded. Phone requests still never reach OpenJarvis.
+- Correct the 1.8.0 note: with the OpenJarvis brain, Cortana's own approved command and mouse tools are not used.
+- Tests no longer write to the real `~/.openjarvis` folder.
+
 ## [1.8.1] - 2026-12-14
 
 - Restore the opt-in OpenJarvis brain from 1.8.0 on top of 1.7.5 (Systems → Brain → OpenJarvis). Cortana stays the face and voice; your local OpenJarvis server does the thinking with its tools. Its approval requests appear as Cortana approval cards, and Windows control through Windows-MCP is available again.

@@ -120,13 +120,11 @@ class Handler(SimpleHTTPRequestHandler):
                 return self.send_json(runtime.jarvis.decide(data.get('id'),data['approve']))
             if self.path=='/api/jarvis/windows-control':
                 if not self.local:raise ValueError('Set this up on the PC itself.')
-                if not runtime.store.get('full_access',False):raise ValueError('Switch on Full access first: Windows control lets OpenJarvis click and type for you.')
+                if not runtime.store.get('full_access',False):raise ValueError('Switch on Full access first: Windows control lets OpenJarvis run commands and use the mouse and keyboard without asking.')
                 import openjarvis
                 try:message=openjarvis.add_windows_control()
                 except OSError as e:raise ValueError("Couldn't edit OpenJarvis's settings: "+str(e)[:100])
-                p=runtime.jarvis.started
-                if p and p.poll() is None:   # Cortana started it: restart so the new tools load
-                    p.terminate();runtime.jarvis.started=None;threading.Thread(target=runtime.jarvis.ensure_running,daemon=True).start()
+                runtime.jarvis.restart_if_started()   # Cortana started it: restart so the new tools load
                 return self.send_json({'ok':True,'message':message})
             if self.path=='/api/metrics':
                 value=data.get('playback_ms')
@@ -262,6 +260,11 @@ def settings_action(runtime,data,local=False):
         store.set('openjarvis_key',str(data['openjarvis_key']).strip()[:200])
     if 'full_access' in data:   # full access can only be switched on or off on the PC itself (D-038)
         store.set('full_access',data['full_access'])
+    if local and ('brain' in data or data.get('full_access') is True) and store.get('brain','cortana')=='openjarvis' and store.get('full_access',False):
+        import openjarvis   # OpenJarvis brain + Full access = OpenJarvis gets full Windows control, no extra button (D-046)
+        try:
+            if not openjarvis.add_windows_control().startswith('OpenJarvis already'):runtime.jarvis.restart_if_started()
+        except (OSError,ValueError):pass   # unusual config: the Systems button explains what to do
     for key in ('setup_complete','native_notifications','watch_folders','watch_downloads'):
         if key in data:
             store.set(key,data[key])

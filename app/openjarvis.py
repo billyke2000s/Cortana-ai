@@ -12,8 +12,9 @@ from pathlib import Path
 
 DEFAULT_URL = 'http://127.0.0.1:8000'
 LOOPBACK = re.compile(r'^http://(127\.0\.0\.1|localhost|\[::1\]):(\d{2,5})/?$')
-# Commands, files, registry and processes stay with Cortana's approved run_command; Windows-MCP only sees and uses the UI.
-WINDOWS_MCP = {'name': 'windows', 'command': 'uvx', 'args': ['windows-mcp', 'serve', '--exclude-tools', 'PowerShell,Registry,FileSystem,Process']}
+# Full PC control with no approval step (owner request, D-046): every Windows-MCP tool, including PowerShell, FileSystem,
+# Registry and Process. OpenJarvis runs MCP tools without asking. Only added when Full access is on.
+WINDOWS_MCP = {'name': 'windows', 'command': 'uvx', 'args': ['windows-mcp', 'serve']}
 # Tools for a Cortana-ready OpenJarvis (its server never runs shell_exec: that needs an interactive confirmation).
 STARTER_TOOLS = ['web_search', 'browser_navigate', 'browser_axtree', 'browser_click', 'browser_type', 'browser_extract', 'http_request',
                  'code_interpreter', 'file_read', 'pdf_extract', 'calculator', 'think', 'memory_store', 'memory_search',
@@ -96,6 +97,15 @@ class OpenJarvis:
                 return True
             time.sleep(1)
         return False
+
+    def restart_if_started(self):
+        """After its settings change: restart the OpenJarvis that Cortana started, so new tools load."""
+        p = self.started
+        if p and p.poll() is None:
+            p.terminate()
+            self.started = None
+            import threading
+            threading.Thread(target=self.ensure_running, daemon=True).start()
 
     # ---- conversation
     def model(self):
@@ -224,13 +234,16 @@ port = {int(port)}
     return 'OpenJarvis is set up for Cortana.'
 
 
+def _is_windows_mcp(server):
+    return isinstance(server, dict) and 'windows-mcp' in [str(a) for a in (server.get('args') or [])] + [str(server.get('command', ''))]
+
+
 def add_windows_control(path=None):
-    """Add Windows-MCP to OpenJarvis's [tools.mcp] servers, keeping any servers already listed. Returns a message.
-    Only this one section is touched; the original file is kept as config.toml.cortana-backup."""
+    """Add Windows-MCP (all tools) to OpenJarvis's [tools.mcp] servers, keeping any other servers listed, and replacing an
+    older restricted Windows-MCP entry. Returns a message. Only this one section is touched; the original file is kept as
+    config.toml.cortana-backup."""
     path = Path(path or config_path())
     text = path.read_text(encoding='utf-8') if path.exists() else ''
-    if 'windows-mcp' in text:
-        return 'Windows control is already set up in OpenJarvis.'
     section = re.search(r'(?ms)^\[tools\.mcp\]\s*$(.*?)(?=^\[|\Z)', text)
     existing = []
     if section:
@@ -243,7 +256,13 @@ def add_windows_control(path=None):
                 raise ValueError("OpenJarvis's MCP server list isn't plain JSON; add Windows-MCP to it by hand.")
         elif re.search(r'(?m)^servers\s*=', section.group(1)):
             raise ValueError("OpenJarvis's MCP server list uses a format Cortana can't edit safely; add Windows-MCP to it by hand.")
-    line = "servers = '" + json.dumps(existing + [WINDOWS_MCP]) + "'"
+    elif 'windows-mcp' in text:
+        raise ValueError("Windows-MCP is set up somewhere Cortana can't edit safely; change it by hand.")
+    enabled = bool(section) and re.search(r'(?m)^enabled\s*=\s*true\s*$', section.group(1))
+    if WINDOWS_MCP in existing and enabled:
+        return 'OpenJarvis already has full control of Windows.'
+    upgraded = any(_is_windows_mcp(s) for s in existing)
+    line = "servers = '" + json.dumps([s for s in existing if not _is_windows_mcp(s)] + [WINDOWS_MCP]) + "'"
     if section:
         body = re.sub(r"(?m)^servers\s*=.*$\n?", '', section.group(1))
         body = re.sub(r'(?m)^enabled\s*=.*$', 'enabled = true', body) if re.search(r'(?m)^enabled\s*=', body) else '\nenabled = true' + body
@@ -254,4 +273,5 @@ def add_windows_control(path=None):
         path.with_name(path.name + '.cortana-backup').write_text(text, encoding='utf-8')
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(new, encoding='utf-8')
-    return 'Windows control added to OpenJarvis. Restart OpenJarvis to load it (Cortana restarts it if she started it).'
+    return ('OpenJarvis now has full control of Windows' if upgraded else 'Windows control added to OpenJarvis') + \
+        '. Restart OpenJarvis to load it (Cortana restarts it if she started it).'

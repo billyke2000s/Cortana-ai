@@ -1,5 +1,6 @@
 """Companion release regression checks; no network or native voice required."""
 import json
+import os
 import sqlite3
 import tarfile
 import tempfile
@@ -750,15 +751,38 @@ class OpenJarvisTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import fake_openjarvis as fj;cls.fj=fj;cls.jsrv=fj.start();cls.jurl=f'http://127.0.0.1:{cls.jsrv.server_address[1]}'
+        # never touch the real ~/.openjarvis or ~/OpenJarvis of the machine running the tests
+        cls.ojtmp=tempfile.TemporaryDirectory();cls.ojenv={k:os.environ.get(k) for k in ('CORTANA_OPENJARVIS_CONFIG','CORTANA_OPENJARVIS_DIR')}
+        os.environ['CORTANA_OPENJARVIS_CONFIG']=os.path.join(cls.ojtmp.name,'.openjarvis','config.toml');os.environ['CORTANA_OPENJARVIS_DIR']=os.path.join(cls.ojtmp.name,'OpenJarvis')
         CompanionApiTests.setUpClass.__func__(cls)
     @classmethod
     def tearDownClass(cls):
         CompanionApiTests.tearDownClass.__func__(cls);cls.jsrv.shutdown();cls.jsrv.server_close()
+        for k,v in cls.ojenv.items():
+            if v is None:os.environ.pop(k,None)
+            else:os.environ[k]=v
+        cls.ojtmp.cleanup()
     def setUp(self):
         self.rt.store.set('brain','openjarvis');self.rt.store.set('openjarvis_url',self.jurl);self.rt.store.set('openjarvis_key','')
         self.rt.jarvis.info=None;self.rt.jarvis.cache['at']=0;self.fj.REQUESTS.clear();self.fj.HEADERS.clear();self.fj.APPROVALS.clear()
-    def tearDown(self):self.rt.store.set('brain','cortana')
+    def tearDown(self):
+        self.rt.store.set('brain','cortana');self.rt.store.set('full_access',False)
+        cfg=Path(os.environ['CORTANA_OPENJARVIS_CONFIG'])
+        if cfg.exists():cfg.unlink()
     stream=BrainApiTests.stream
+
+    def test_brain_plus_full_access_gives_full_windows_control(self):
+        """D-046: OpenJarvis brain + Full access = all Windows-MCP tools, no extra button and no approval step."""
+        import openjarvis,tomllib
+        cfg=Path(os.environ['CORTANA_OPENJARVIS_CONFIG'])
+        base.server.settings_action(self.rt,{'brain':'openjarvis'},local=True)
+        self.assertNotIn('windows-mcp',cfg.read_text())   # Full access off: no Windows control
+        base.server.settings_action(self.rt,{'full_access':True},local=True)
+        servers=json.loads(tomllib.loads(cfg.read_text())['tools']['mcp']['servers'])
+        self.assertEqual(servers,[openjarvis.WINDOWS_MCP]);self.assertNotIn('--exclude-tools',servers[0]['args'])
+        base.server.settings_action(self.rt,{'full_access':True},local=True)   # saving again changes nothing
+        self.assertEqual(json.loads(tomllib.loads(cfg.read_text())['tools']['mcp']['servers']),[openjarvis.WINDOWS_MCP])
+        with self.assertRaises(ValueError):base.server.settings_action(self.rt,{'full_access':True},local=False)   # never from the phone
 
     def test_conversation_goes_to_openjarvis_and_is_spoken(self):
         status,events=self.stream({'messages':[{'role':'user','content':'Check my email please'}]})
@@ -822,6 +846,13 @@ class WindowsControlConfigTests(unittest.TestCase):
         self.path.write_text('[tools.mcp]\nenabled = true\nservers = "mcp.json"\n');before=self.path.read_text()
         with self.assertRaises(ValueError):self.oj.add_windows_control(self.path)
         self.assertEqual(self.path.read_text(),before)
+    def test_restricted_1_8_entry_is_upgraded_to_full_control(self):
+        import tomllib
+        old={'name':'windows','command':'uvx','args':['windows-mcp','serve','--exclude-tools','PowerShell,Registry,FileSystem,Process']}
+        self.path.write_text("[tools.mcp]\nenabled = true\nservers = '"+json.dumps([{'name':'files','command':'fs-mcp'},old])+"'\n")
+        self.assertIn('full control',self.oj.add_windows_control(self.path))
+        self.assertEqual(json.loads(tomllib.loads(self.path.read_text())['tools']['mcp']['servers']),[{'name':'files','command':'fs-mcp'},self.oj.WINDOWS_MCP])
+        self.assertIn('already',self.oj.add_windows_control(self.path))
 
 class OpenJarvisSafetyTests(unittest.TestCase):
     def test_setup_config_and_limits(self):
@@ -838,7 +869,7 @@ class OpenJarvisSafetyTests(unittest.TestCase):
             self.assertNotIn('system_prompt',cfg['agent'])
             path.write_text('[agent]\ndefault_agent = "mine"\n');openjarvis.setup_config('http://127.0.0.1:1','x',path)
             self.assertIn('mine',path.read_text())   # an existing config is never replaced
-        self.assertIn('PowerShell,Registry,FileSystem,Process',openjarvis.WINDOWS_MCP['args'])
+        self.assertEqual(openjarvis.WINDOWS_MCP['args'],['windows-mcp','serve'])   # full control, owner request (D-046)
 
 class OpenJarvisPhoneTests(OpenJarvisTests):
     """From the phone, Cortana answers herself even when OpenJarvis is the brain (its tools act on the PC)."""

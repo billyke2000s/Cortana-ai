@@ -220,7 +220,7 @@ async function systems(){
    <p class="pg-muted">${s.openjarvis.running?`OpenJarvis is running${s.openjarvis.model?' · '+esc(s.openjarvis.model):''}${s.openjarvis.agent?' · agent '+esc(s.openjarvis.agent):''}.`:s.openjarvis.install?'OpenJarvis is installed; Cortana starts it when needed.':'OpenJarvis not found in your OpenJarvis folder. Install it, or start <code>jarvis serve</code> yourself.'} Cortana stays the face and voice; timers, reminders and weather stay with her.</p>
    <label>OpenJarvis address (this PC only)<input id="sJarvisUrl" value="${esc(s.openjarvis_url||'http://127.0.0.1:8000')}" maxlength="40"></label>
    <label>OpenJarvis API key (only if you set one)<input id="sJarvisKey" type="password" placeholder="${s.openjarvis_key_set?'Saved':'Not needed for this PC'}" maxlength="200"></label>
-   <button type="button" class="pg-btn pg-wide" data-act="jarvis-windows">Give OpenJarvis control of Windows (Windows-MCP)</button><p class="pg-muted" id="sJarvisMsg"></p>`:''}
+   <button type="button" class="pg-btn pg-wide" data-act="jarvis-windows">Give OpenJarvis full control of Windows (Windows-MCP)</button><p class="pg-muted" id="sJarvisMsg"></p>`:''}
    <label>Memory size<select id="sContext">${opt('auto','Auto: largest that fits your graphics card',s.context_mode!=='standard')}${opt('standard','Standard (6,144 tokens)',s.context_mode==='standard')}</select></label>
    <p class="pg-muted">Current: ${esc(s.context)} tokens. Bigger remembers more of the conversation and long documents. Deep thinking: 🧠 in Chat, or say “think carefully about…”.</p>
    ${C.state!==undefined&&(await get('/api/status')).canPair?`<h3>Full access</h3>
