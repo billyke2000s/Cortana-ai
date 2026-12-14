@@ -43,6 +43,7 @@ Model inference and speech processing run on the Windows PC. Initial downloads, 
 | ✉️ | **Email drafts** | *"Email my landlord that the boiler is fixed."* | Approval card → draft in your mail app (you press Send) |
 | 🖼️ | **Pictures** | 📎 a screenshot or photo · *"What does this error mean?"* | Read by the local Qwen model, not saved |
 | 🖱️ | **Full access** (opt-in, PC only) | *"Play something chill on Spotify."* · *"Install VLC."* · *"Turn on dark mode."* | She runs approved commands, or uses the mouse and keyboard herself after you approve the task · press Escape to stop desktop control |
+| 🤖 | **OpenJarvis brain** (opt-in, PC) | Systems → Brain → OpenJarvis · *"Check my email."* · *"Research the best budget GPUs and summarise."* | Your local OpenJarvis does the work with its tools, connectors and agents; Cortana speaks and shows it |
 | 🧠 | **Deep thinking** | 🧠 in Chat, or *"Think carefully about which laptop to buy."* | Slower, more careful answers |
 
 > Abilities can be switched off in **Systems** (*Screen, clipboard and file access* has its own switch). File search opens only files she just found or made, and refuses programs, scripts and shortcuts. Optional **Full access** separately supports approved commands and desktop tasks on the PC; it is off by default. Screenshots and pictures go to the local AI.

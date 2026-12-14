@@ -2,6 +2,11 @@
 
 All notable changes. Dates are UK time.
 
+## [Unreleased]
+
+- Restore the opt-in OpenJarvis brain from 1.8.0 on top of 1.7.5 (Systems → Brain → OpenJarvis). Cortana stays the face and voice; your local OpenJarvis server does the thinking with its tools. Its approval requests appear as Cortana approval cards, and Windows control through Windows-MCP is available again.
+- Cortana's starter OpenJarvis settings now replace OpenJarvis's own "identify yourself as OpenJarvis" prompt, so she answers as Cortana.
+
 ## [1.7.5] - 2026-12-04
 
 - Start the model, microphone, voice and phone connection independently. Show setup failures against the affected component and record details in the local startup log.

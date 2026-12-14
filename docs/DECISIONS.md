@@ -204,3 +204,8 @@ On 3 November 2026 the owner requested a rollback to the version that does not n
 ### D-044: Independent service setup
 
 Model setup can wait for first-run selection or fail while downloading. Microphone, voice and phone setup run on separate workers so they can finish independently. The status API reports component-specific setup messages. Detailed exceptions stay in the local startup log.
+
+### D-045: Restore the OpenJarvis brain on 1.7.5
+
+On 14 December 2026 the owner asked for Cortana to connect to OpenJarvis again, if it is still the best option. It is still the best fit for a fully local setup: it is actively maintained (1.0.x), supports Ollama, and already has the tools and approval queue Cortana's bridge uses. The 1.8 bridge (D-042) is re-applied as a forward change on top of 1.7.5, so the startup, display and Escape-stop work is kept. It remains opt-in (Brain → Cortana by default). Checked against current upstream OpenJarvis (commit 2bc027f, 13 December 2026) by running its real `jarvis serve` against the test Ollama: `/health`, `/v1/info`, `/v1/approvals/pending` and streamed `/v1/chat/completions` work, and the starter config loads the orchestrator agent and all 17 starter tools. That run found that OpenJarvis puts its own "identify yourself as OpenJarvis" prompt before Cortana's, so the starter config now sets `[agent] default_system_prompt` (the key its server reads) to a Cortana identity. Existing OpenJarvis configs are still never replaced.
+
