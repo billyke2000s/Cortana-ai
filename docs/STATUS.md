@@ -4,6 +4,8 @@ _Last updated 14 December 2026._
 
 ## 1.8.2: OpenJarvis full PC control (D-046)
 
+**Released:** [v1.8.2](https://github.com/billyke2000s/Cortana-ai/releases/tag/v1.8.2), built from `2bad0d1` in Actions run 49201331778 (UI check, Windows build + offline suite, real `qwen3.5:4b` and `qwen3.5:9b` model checks: all passed). `Cortana.exe` SHA-256 `32b4d9679db01e7a9c51214d02bd7d01b11c1ece7b59cc0ddf994bd66cc48995`.
+
 - Offline suite on Linux: 159 tests, OK, including automatic full Windows control when the OpenJarvis brain and Full access are both on, upgrading a restricted 1.8 entry, and no change from a phone.
 - Checked in upstream OpenJarvis (2bc027f) that MCP tools run without a confirmation step, and in Windows-MCP 0.8.5 that `serve` without `--exclude-tools` enables all its tools (PowerShell, FileSystem, Registry, Process included).
 - **[Unverified]**: Windows-MCP under `uvx` on the owner's PC, OpenJarvis on Windows, and how reliably qwen3.5 9B uses these tools.
