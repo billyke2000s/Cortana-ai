@@ -707,9 +707,16 @@ class Runtime:
 
     def jarvis_reply(self,convo,stream,clean,conversation_version,started,tool_screen=''):
         """Stream OpenJarvis's answer through the same speech/screen pipeline as Cortana's own (contract §3.1)."""
-        raw='';first=False
+        raw='';first=False;acknowledged=False
         try:
-            for piece in self.jarvis.stream(convo,self.jobs.check,self.jobs.watch):
+            for item in self.jarvis.work(convo,self.jobs.check,self.jobs.watch):
+                if item[0]=='tool':   # OpenJarvis's agent started a tool: show it, and say one short line the first time
+                    import openjarvis
+                    yield {'type':'tool','name':'openjarvis','label':openjarvis.tool_label(item[1])}
+                    if not acknowledged and not raw:
+                        acknowledged=True;yield {'type':'sentence','text':'On it, Chief.'}
+                    continue
+                piece=item[1]
                 if not first:self.jobs.measure('first_token_ms',started);first=True
                 raw+=piece
                 for sentence in stream.feed(piece):yield {'type':'sentence','text':sentence}

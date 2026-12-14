@@ -1,13 +1,28 @@
 """A tiny stand-in for OpenJarvis's server (`jarvis serve`): /health, /v1/info, streaming /v1/chat/completions (SSE,
-like its agent stream: role chunk, content chunks, finish chunk, [DONE]) and the approval queue."""
+like its agent stream: role chunk, content chunks, finish chunk, [DONE]), the approval queue, and the live agent
+events WebSocket (/v1/agents/events): when TOOLS is set, each chat first announces those tools as tool_call_start events
+and then answers all at once, like the real agent stream."""
+import base64
+import hashlib
 import json
+import struct
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 REQUESTS = []          # chat bodies, newest last
 HEADERS = []           # request headers of chat calls
 APPROVALS = {}         # id -> {'status', ...}
 REPLY = "Done, Chief. I checked your inbox: two new emails, nothing urgent."
+TOOLS = []             # e.g. [('App', {'name': 'notepad'})]: announced on the events feed before the reply
+EVENTS = True          # False: no events feed (like a server without it)
+SOCKETS = []           # open events connections
+
+
+def frame(event):
+    data = json.dumps(event).encode()
+    head = bytes([0x81]) + (bytes([len(data)]) if len(data) < 126 else bytes([126]) + struct.pack('>H', len(data)))
+    return head + data
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -20,6 +35,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers();self.wfile.write(data)
 
     def do_GET(self):
+        if self.path.startswith('/v1/agents/events') and EVENTS and self.headers.get('Upgrade', '').lower() == 'websocket':
+            accept = base64.b64encode(hashlib.sha1((self.headers['Sec-WebSocket-Key'] + '258EAFA5-E914-47DA-95CA-C5AB0DC85B11').encode()).digest()).decode()
+            self.wfile.write(f'HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: {accept}\r\n\r\n'.encode())
+            self.wfile.flush();SOCKETS.append(self.connection)
+            try:
+                while self.connection.recv(1024):   # until the client closes
+                    pass
+            except OSError:
+                pass
+            finally:
+                if self.connection in SOCKETS:SOCKETS.remove(self.connection)
+                self.close_connection = True
+            return
         if self.path == '/health':
             return self.send({'status': 'ok'})
         if self.path == '/v1/info':
@@ -35,7 +63,13 @@ class Handler(BaseHTTPRequestHandler):
         if self.path == '/v1/chat/completions':
             REQUESTS.append(body);HEADERS.append(dict(self.headers))
             self.send_response(200);self.send_header('Content-Type', 'text/event-stream');self.end_headers()
-            chunks = [{'choices': [{'delta': {'role': 'assistant'}}]}] + [{'choices': [{'delta': {'content': w + ' '}}]} for w in REPLY.split()] + \
+            self.wfile.write(f'data: {json.dumps({"choices": [{"delta": {"role": "assistant"}}]})}\n\n'.encode());self.wfile.flush()
+            for name, args in TOOLS:   # the agent's tool loop runs before any text comes back
+                for sock in list(SOCKETS):
+                    try:sock.sendall(frame({'type': 'tool_call_start', 'timestamp': time.time(), 'data': {'tool': name, 'arguments': args, 'agent': 'orchestrator'}}))
+                    except OSError:pass
+                time.sleep(0.15)
+            chunks = [{'choices': [{'delta': {'content': w + ' '}}]} for w in REPLY.split()] + \
                      [{'choices': [{'delta': {}, 'finish_reason': 'stop'}], 'usage': {}}]
             for c in chunks:
                 self.wfile.write(f'data: {json.dumps(c)}\n\n'.encode());self.wfile.flush()

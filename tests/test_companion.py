@@ -765,6 +765,7 @@ class OpenJarvisTests(unittest.TestCase):
     def setUp(self):
         self.rt.store.set('brain','openjarvis');self.rt.store.set('openjarvis_url',self.jurl);self.rt.store.set('openjarvis_key','')
         self.rt.jarvis.info=None;self.rt.jarvis.cache['at']=0;self.fj.REQUESTS.clear();self.fj.HEADERS.clear();self.fj.APPROVALS.clear()
+        self.fj.TOOLS=[];self.fj.EVENTS=True
     def tearDown(self):
         self.rt.store.set('brain','cortana');self.rt.store.set('full_access',False)
         cfg=Path(os.environ['CORTANA_OPENJARVIS_CONFIG'])
@@ -793,6 +794,28 @@ class OpenJarvisTests(unittest.TestCase):
         spoken=' '.join(e['text'] for e in events if e['type']=='sentence');self.assertIn('two new emails',spoken)
         self.assertEqual(events[0]['label'],'OPENJARVIS IS WORKING');self.assertEqual(events[-1]['type'],'done')
         self.assertIn('two new emails',self.rt.store.recent_messages(1)[0]['content'])
+
+    def test_live_progress_shows_each_tool_and_says_one_line(self):
+        """OpenJarvis's agent answers only after its whole tool loop; its events feed shows each step meanwhile."""
+        self.fj.TOOLS=[('App',{'name':'notepad'}),('Type',{'text':'hello'}),('PowerShell',{'command':'Get-Date'})]
+        status,events=self.stream({'messages':[{'role':'user','content':'Open Notepad and type hello'}]})
+        self.assertEqual(status,200)
+        labels=[e['label'] for e in events if e['type']=='tool']
+        self.assertEqual(labels,['OPENJARVIS IS WORKING','OPENING AN APP','TYPING','RUNNING A COMMAND'])
+        spoken=[e['text'] for e in events if e['type']=='sentence']
+        self.assertEqual(spoken.count('On it, Chief.'),1);self.assertEqual(spoken[0],'On it, Chief.')
+        self.assertIn('two new emails',' '.join(spoken));self.assertNotIn('On it',events[-1]['reply'])
+
+    def test_answers_without_the_events_feed(self):
+        self.fj.EVENTS=False;self.fj.TOOLS=[('App',{'name':'notepad'})]
+        status,events=self.stream({'messages':[{'role':'user','content':'Open Notepad'}]})
+        self.assertEqual([e['label'] for e in events if e['type']=='tool'],['OPENJARVIS IS WORKING'])
+        self.assertIn('two new emails',events[-1]['reply']);self.assertNotIn('On it',events[-1]['reply'])
+
+    def test_settings_show_the_checklist(self):
+        _,_,raw=self.request('GET','/api/settings');oj=json.loads(raw)['openjarvis']
+        self.assertEqual(set(oj['health']),{'installed','version','server','uv','git','config','windows'})
+        self.assertFalse(oj['update']['running'])
 
     def test_key_is_sent_but_never_returned(self):
         self.request('POST','/api/settings',{'openjarvis_key':'sk-local-123'})
@@ -874,6 +897,9 @@ class OpenJarvisSafetyTests(unittest.TestCase):
 class OpenJarvisPhoneTests(OpenJarvisTests):
     """From the phone, Cortana answers herself even when OpenJarvis is the brain (its tools act on the PC)."""
     def test_conversation_goes_to_openjarvis_and_is_spoken(self):pass
+    def test_live_progress_shows_each_tool_and_says_one_line(self):pass
+    def test_answers_without_the_events_feed(self):pass
+    def test_settings_show_the_checklist(self):pass
     def test_key_is_sent_but_never_returned(self):pass
     def test_timers_stay_with_cortana(self):pass
     def test_falls_back_to_her_own_brain(self):pass
@@ -885,3 +911,76 @@ class OpenJarvisPhoneTests(OpenJarvisTests):
     def test_windows_control_needs_full_access(self):
         self.rt.store.set('full_access',False)
         self.assertEqual(self.request('POST','/api/jarvis/windows-control',{})[0],400)
+
+
+class OpenJarvisSetupTests(unittest.TestCase):
+    """Labels for live progress, the Systems checklist and the one-click OpenJarvis update (real git, fake uv)."""
+    def setUp(self):
+        import openjarvis;self.oj=openjarvis
+        self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);t=Path(self.tmp.name)
+        self.root=t/'OpenJarvis';self.cfg=t/'.openjarvis'/'config.toml';self.bin=t/'bin';self.bin.mkdir()
+        env={'CORTANA_OPENJARVIS_DIR':str(self.root),'CORTANA_OPENJARVIS_CONFIG':str(self.cfg),'HOME':str(t),'LOCALAPPDATA':str(t),
+             'PATH':str(self.bin)+os.pathsep+os.environ.get('PATH',''),'GIT_AUTHOR_NAME':'t','GIT_AUTHOR_EMAIL':'t@t','GIT_COMMITTER_NAME':'t','GIT_COMMITTER_EMAIL':'t@t'}
+        p=patch.dict(os.environ,env);p.start();self.addCleanup(p.stop)
+
+    def git(self,*args,cwd=None):
+        import subprocess;return subprocess.run(['git',*args],cwd=cwd,check=True,capture_output=True,text=True).stdout
+
+    def make_install(self):
+        """An upstream repo, the user's clone of it, and a fake uv that builds .venv like `uv sync --extra server`."""
+        up=Path(self.tmp.name)/'upstream';up.mkdir()
+        self.git('init','-q','-b','main',cwd=up);(up/'pyproject.toml').write_text('[project]\nname = "openjarvis"\nversion = "0.1.1"\n')
+        (up/'uv.lock').write_text('lock 1\n');self.git('add','.',cwd=up);self.git('commit','-qm','v0.1.1',cwd=up)
+        self.git('clone','-q',str(up),str(self.root));self.up=up
+        uv=self.bin/'uv';uv.write_text('#!/bin/sh\n[ "$1 $2 $3" = "sync --extra server" ] || exit 3\nmkdir -p .venv/bin .venv/lib/python3.12/site-packages/fastapi\n'
+                                     'touch .venv/bin/jarvis\necho "$@" > .venv/uv-args\n');uv.chmod(0o755)
+
+    def release(self,version):
+        (self.up/'pyproject.toml').write_text(f'[project]\nname = "openjarvis"\nversion = "{version}"\n')
+        (self.up/'uv.lock').write_text(f'lock {version}\n');self.git('commit','-qam',version,cwd=self.up)
+
+    def run_update(self):
+        class Store(dict):
+            def get(self,k,d=None):return dict.get(self,k,d)
+        class Runtime:store=Store(openjarvis_url='http://127.0.0.1:9');spawn=None
+        jarvis=self.oj.OpenJarvis(Runtime());u=jarvis.updater
+        self.assertTrue(u.start()['running'])
+        for _ in range(300):
+            if not u.state['running']:break
+            time.sleep(0.05)
+        return u.state
+
+    def test_tool_labels(self):
+        L=self.oj.tool_label
+        self.assertEqual((L('App'),L('App-Tool'),L('PowerShell'),L('web_search'),L('Snapshot')),
+                         ('OPENING AN APP','OPENING AN APP','RUNNING A COMMAND','SEARCHING THE WEB','LOOKING AT THE SCREEN'))
+        self.assertEqual(L('gmail_send_draft'),'USING GMAIL SEND DRAFT');self.assertEqual(L(''),'OPENJARVIS IS WORKING')
+
+    def test_health_reports_what_is_missing(self):
+        h=self.oj.health()
+        self.assertEqual((h['installed'],h['server'],h['config'],h['windows']),(False,False,False,False))
+        self.make_install();self.oj.add_windows_control(self.cfg)
+        (self.root/'.venv'/'bin').mkdir(parents=True);(self.root/'.venv'/'bin'/'jarvis').touch()
+        h=self.oj.health()
+        self.assertEqual((h['installed'],h['version'],h['server'],h['uv'],h['config'],h['windows']),(True,'0.1.1',False,True,True,True))
+
+    def test_update_pulls_and_installs_the_server(self):
+        self.make_install();self.release('1.0.4')
+        (self.root/'uv.lock').write_text('lock regenerated locally\n')   # what an earlier uv sync leaves behind
+        state=self.run_update()
+        self.assertTrue(state['ok'],state['message']);self.assertIn('1.0.4',state['message'])
+        self.assertEqual(self.oj.health()['version'],'1.0.4');self.assertTrue(self.oj.health()['server'])
+        self.assertEqual((self.root/'.venv'/'uv-args').read_text().split(),['sync','--extra','server'])
+        self.assertIn('Cortana: before updating',self.git('stash','list',cwd=self.root))   # kept, not thrown away
+        self.assertTrue(self.run_update()['message'].startswith('OpenJarvis is up to date'))
+
+    def test_update_never_touches_the_users_own_edits(self):
+        self.make_install();self.release('1.0.4')
+        (self.root/'pyproject.toml').write_text('# my change\n')
+        state=self.run_update()
+        self.assertFalse(state['ok']);self.assertIn('your own edits',state['message'])
+        self.assertEqual((self.root/'pyproject.toml').read_text(),'# my change\n')
+        self.assertEqual(self.git('stash','list',cwd=self.root),'')
+
+    def test_update_explains_missing_tools(self):
+        state=self.run_update();self.assertFalse(state['ok']);self.assertIn('No OpenJarvis download',state['message'])

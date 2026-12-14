@@ -3,6 +3,21 @@
 const D=window.CortanaDisplay,C=window.Cortana,esc=s=>D.esc(s??'');
 const get=async path=>{const r=await fetch(path);const v=await r.json();if(!r.ok)throw Error(v.error||'Service unavailable.');return v;};
 const post=(path,data)=>C.api(path,data);
+// OpenJarvis readiness checklist for Systems (what a working OpenJarvis brain needs; see openjarvis.health()).
+function jarvisChecklist(oj){
+ const h=oj?.health;if(!h)return '';
+ const row=(ok,text,fix)=>`<li class="${ok?'pg-ok':'pg-bad'}">${ok?'✓':'✗'} ${text}${!ok&&fix?` <span class="pg-muted">· ${fix}</span>`:''}</li>`;
+ return `<ul class="pg-list pg-checklist">${row(h.installed,`OpenJarvis installed${h.version?' ('+esc(h.version)+')':''}`,'press Update below')}${row(h.server,'OpenJarvis server part','press Update below')}${row(h.uv,'uv (needed for Windows control)','Update installs it')}${row(h.config,'Settings for Cortana','choose OpenJarvis above and Save')}${row(h.windows,'Full control of Windows','switch on Full access')}${row(oj.running,'Running now','Cortana starts it when you talk')}</ul>`;
+}
+let jarvisPoll=null;
+function watchJarvisUpdate(){
+ clearInterval(jarvisPoll);
+ jarvisPoll=setInterval(async()=>{
+  if(D.page!=='settings'){clearInterval(jarvisPoll);return;}
+  try{const s=await get('/api/settings');const u=s.openjarvis?.update||{};const m=document.getElementById('sJarvisUpdate');if(m)m.textContent=u.message||'';
+   if(!u.running){clearInterval(jarvisPoll);if(u.ok)C.speak?.('OpenJarvis is ready, Chief.');setTimeout(()=>{if(D.page==='settings')systems();},1500);}}catch(e){}
+ },2000);
+}
 const when=ts=>{const d=new Date(ts*1000),t=new Date(),tm=new Date(t);tm.setDate(t.getDate()+1);
  const day=d.toDateString()===t.toDateString()?'Today':d.toDateString()===tm.toDateString()?'Tomorrow':d.toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short'});
  return day+' '+d.toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'});};
@@ -220,6 +235,8 @@ async function systems(){
    <p class="pg-muted">${s.openjarvis.running?`OpenJarvis is running${s.openjarvis.model?' · '+esc(s.openjarvis.model):''}${s.openjarvis.agent?' · agent '+esc(s.openjarvis.agent):''}.`:s.openjarvis.install?'OpenJarvis is installed; Cortana starts it when needed.':'OpenJarvis not found in your OpenJarvis folder. Install it, or start <code>jarvis serve</code> yourself.'} Cortana stays the face and voice; timers, reminders and weather stay with her.</p>
    <label>OpenJarvis address (this PC only)<input id="sJarvisUrl" value="${esc(s.openjarvis_url||'http://127.0.0.1:8000')}" maxlength="40"></label>
    <label>OpenJarvis API key (only if you set one)<input id="sJarvisKey" type="password" placeholder="${s.openjarvis_key_set?'Saved':'Not needed for this PC'}" maxlength="200"></label>
+   ${jarvisChecklist(s.openjarvis)}
+   <button type="button" class="pg-btn pg-wide" data-act="jarvis-update"${s.openjarvis.update?.running?' disabled':''}>${s.openjarvis.health?.installed?'Update OpenJarvis':'Finish installing OpenJarvis'}</button><p class="pg-muted" id="sJarvisUpdate">${esc(s.openjarvis.update?.message||'')}</p>
    <button type="button" class="pg-btn pg-wide" data-act="jarvis-windows">Give OpenJarvis full control of Windows (Windows-MCP)</button><p class="pg-muted" id="sJarvisMsg"></p>`:''}
    <label>Memory size<select id="sContext">${opt('auto','Auto: largest that fits your graphics card',s.context_mode!=='standard')}${opt('standard','Standard (6,144 tokens)',s.context_mode==='standard')}</select></label>
    <p class="pg-muted">Current: ${esc(s.context)} tokens. Bigger remembers more of the conversation and long documents. Deep thinking: 🧠 in Chat, or say “think carefully about…”.</p>
@@ -279,6 +296,7 @@ D.body().addEventListener('click',async e=>{
  try{
   if(act==='complete'||act==='delete'||act==='snooze'){await post('/api/objectives',{action:act,id:Number(id)});objectives();}
   else if(act==='confirm-yes'||act==='confirm-no')C.confirm(id,act==='confirm-yes');
+  else if(act==='jarvis-update'){btn.disabled=true;try{const r=await post('/api/jarvis/update',{});document.getElementById('sJarvisUpdate').textContent=r.message;watchJarvisUpdate();}catch(e){document.getElementById('sJarvisUpdate').textContent=e.message;btn.disabled=false;}}
   else if(act==='jarvis-windows'){btn.disabled=true;const r=await post('/api/jarvis/windows-control',{});document.getElementById('sJarvisMsg').textContent=r.message;}
   else if(act==='task-stop'){C.stopTask(id);btn.disabled=true;btn.textContent='Stopping…';}
   else if(act==='deep'){C.deep=!C.deep;btn.setAttribute('aria-pressed',String(C.deep));C.note(C.deep?'Deep thinking on: slower, more careful answers.':'Deep thinking off.');}

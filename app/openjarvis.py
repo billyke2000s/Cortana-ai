@@ -7,7 +7,7 @@ desktop control). Its approval queue is shown as Cortana approval cards. Everyth
 addresses are accepted. If OpenJarvis isn't running, Cortana starts it from ~/OpenJarvis when found, and otherwise
 answers with her own brain.
 """
-import json, os, re, subprocess, time, urllib.error, urllib.parse, urllib.request
+import base64, json, os, queue, re, shutil, socket, struct, subprocess, threading, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 
 DEFAULT_URL = 'http://127.0.0.1:8000'
@@ -19,6 +19,116 @@ WINDOWS_MCP = {'name': 'windows', 'command': 'uvx', 'args': ['windows-mcp', 'ser
 STARTER_TOOLS = ['web_search', 'browser_navigate', 'browser_axtree', 'browser_click', 'browser_type', 'browser_extract', 'http_request',
                  'code_interpreter', 'file_read', 'pdf_extract', 'calculator', 'think', 'memory_store', 'memory_search',
                  'knowledge_search', 'get_weather', 'calendar_upcoming']
+
+
+HIDDEN = 0x08000000 if os.name == 'nt' else 0   # CREATE_NO_WINDOW
+
+# What Cortana shows while OpenJarvis's agent uses a tool (OpenJarvis's own tools and Windows-MCP's). Keys are lower case.
+TOOL_LABELS = {
+    'web_search': 'SEARCHING THE WEB', 'http_request': 'FETCHING A PAGE', 'browser_navigate': 'OPENING A WEB PAGE',
+    'browser_axtree': 'READING THE PAGE', 'browser_extract': 'READING THE PAGE', 'browser_click': 'CLICKING ON THE PAGE',
+    'browser_type': 'TYPING ON THE PAGE', 'code_interpreter': 'RUNNING CODE', 'file_read': 'READING A FILE',
+    'pdf_extract': 'READING A PDF', 'calculator': 'CALCULATING', 'think': 'THINKING IT THROUGH',
+    'memory_store': 'REMEMBERING THAT', 'memory_search': 'CHECKING MEMORY', 'knowledge_search': 'SEARCHING YOUR NOTES',
+    'get_weather': 'CHECKING THE WEATHER', 'calendar_upcoming': 'CHECKING YOUR CALENDAR',
+    # Windows-MCP
+    'app': 'OPENING AN APP', 'click': 'CLICKING', 'type': 'TYPING', 'scroll': 'SCROLLING', 'move': 'MOVING THE MOUSE',
+    'shortcut': 'PRESSING KEYS', 'wait': 'WAITING', 'waitfor': 'WAITING', 'snapshot': 'LOOKING AT THE SCREEN',
+    'screenshot': 'LOOKING AT THE SCREEN', 'desktop': 'LOOKING AT THE SCREEN', 'scrape': 'READING A WEB PAGE',
+    'powershell': 'RUNNING A COMMAND', 'filesystem': 'WORKING WITH FILES', 'registry': 'CHANGING A WINDOWS SETTING',
+    'process': 'CHECKING RUNNING PROGRAMS', 'clipboard': 'USING THE CLIPBOARD', 'notification': 'SENDING A NOTIFICATION',
+    'multiedit': 'FILLING IN FIELDS', 'multiselect': 'SELECTING ITEMS', 'displayinventory': 'CHECKING YOUR SCREENS',
+}
+
+
+def tool_label(name):
+    """Screen label for an OpenJarvis tool; unknown tools get a readable version of their name."""
+    key = re.sub(r'[^a-z0-9_]', '', str(name or '').lower().replace('-tool', '').replace('_tool', ''))
+    if key in TOOL_LABELS:
+        return TOOL_LABELS[key]
+    words = re.sub(r'[^A-Za-z0-9]+', ' ', str(name or '')).strip().upper()[:28]
+    return ('USING ' + words) if words else 'OPENJARVIS IS WORKING'
+
+
+class EventFeed:
+    """OpenJarvis's live agent events (`/v1/agents/events`, a WebSocket) read with the standard library, so Cortana can
+    show each tool as it runs: OpenJarvis's chat stream only sends the answer once its whole tool loop has finished."""
+
+    def __init__(self, url, key='', timeout=3):
+        parts = urllib.parse.urlsplit(url)
+        self.sock = socket.create_connection((parts.hostname, parts.port or 80), timeout=timeout)
+        nonce = base64.b64encode(os.urandom(16)).decode()
+        lines = ['GET /v1/agents/events HTTP/1.1', f'Host: {parts.hostname}:{parts.port or 80}', 'Upgrade: websocket',
+                 'Connection: Upgrade', f'Sec-WebSocket-Key: {nonce}', 'Sec-WebSocket-Version: 13', 'User-Agent: Cortana/1.8']
+        if key:
+            lines.append('Authorization: Bearer ' + key)
+        self.sock.sendall(('\r\n'.join(lines) + '\r\n\r\n').encode())
+        head = b''
+        while b'\r\n\r\n' not in head:
+            chunk = self.sock.recv(1024)
+            if not chunk or len(head) > 8192:
+                raise OSError('OpenJarvis closed the events connection.')
+            head += chunk
+        head, self.buf = head.split(b'\r\n\r\n', 1)
+        if b' 101 ' not in head.split(b'\r\n', 1)[0]:
+            raise OSError('OpenJarvis did not open its events feed.')
+        self.sock.settimeout(None)
+
+    def _read(self, n):
+        while len(self.buf) < n:
+            chunk = self.sock.recv(65536)
+            if not chunk:
+                raise OSError('closed')
+            self.buf += chunk
+        out, self.buf = self.buf[:n], self.buf[n:]
+        return out
+
+    def _send(self, opcode, payload=b''):
+        mask = os.urandom(4)   # client frames must be masked
+        self.sock.sendall(bytes([0x80 | opcode, 0x80 | len(payload)]) + mask + bytes(b ^ mask[i % 4] for i, b in enumerate(payload)))
+
+    def events(self):
+        """Yield event dicts ({'type', 'data'}) until the connection closes."""
+        message = b''
+        while True:
+            b1, b2 = self._read(2)
+            n = b2 & 0x7f
+            if n == 126:
+                n = struct.unpack('>H', self._read(2))[0]
+            elif n == 127:
+                n = struct.unpack('>Q', self._read(8))[0]
+            if n > 4_000_000:
+                raise OSError('OpenJarvis sent an oversized event.')
+            mask = self._read(4) if b2 & 0x80 else None
+            payload = self._read(n)
+            if mask:
+                payload = bytes(b ^ mask[i % 4] for i, b in enumerate(payload))
+            opcode = b1 & 0x0f
+            if opcode == 8:
+                return
+            if opcode == 9:
+                self._send(10, payload[:125])
+                continue
+            if opcode in (0, 1):
+                message += payload
+                if b1 & 0x80:
+                    try:
+                        event = json.loads(message.decode('utf-8', 'replace'))
+                    except ValueError:
+                        event = None
+                    message = b''
+                    if isinstance(event, dict):
+                        yield event
+
+    def close(self):
+        try:
+            self._send(8, b'\x03\xe8')
+        except OSError:
+            pass
+        try:
+            self.sock.close()
+        except OSError:
+            pass
 
 
 def check_url(url):
@@ -79,7 +189,13 @@ class OpenJarvis:
             except (OSError, ValueError):
                 pass
         return {'running': running, 'model': info.get('model') or '', 'agent': info.get('agent') or '',
-                'install': str(find_install() or '')}
+                'install': str(find_install() or ''), 'health': health(), 'update': dict(self.updater.state)}
+
+    @property
+    def updater(self):
+        if not hasattr(self, '_updater'):
+            self._updater = Updater(self)
+        return self._updater
 
     def ensure_running(self, wait=40):
         """Start `jarvis serve` from the user's OpenJarvis folder when it isn't already running (Windows venv layout)."""
@@ -90,7 +206,12 @@ class OpenJarvis:
             return False
         if not self.started or self.started.poll() is not None:
             port = urllib.parse.urlsplit(self.url).port or 8000
-            self.started = self.spawn([str(exe), 'serve', '--host', '127.0.0.1', '--port', str(port)])
+            env = None
+            uv = find_uv()
+            if uv:   # Windows-MCP is started by OpenJarvis through uvx, which may not be on PATH yet after installing uv
+                env = dict(os.environ)
+                env['PATH'] = str(Path(uv).parent) + os.pathsep + env.get('PATH', '')
+            self.started = self.spawn([str(exe), 'serve', '--host', '127.0.0.1', '--port', str(port)], env=env)
         end = time.monotonic() + wait
         while time.monotonic() < end:
             if self.alive():
@@ -153,6 +274,52 @@ class OpenJarvis:
                     if piece:
                         yield piece
 
+    def work(self, messages, check=lambda: None, watch=None, timeout=600):
+        """Like stream(), with live progress: yields ('tool', name, args) when OpenJarvis's agent starts a tool, and
+        ('text', piece) for the answer. Progress is best effort: without the events feed only text comes back."""
+        q = queue.Queue()
+        feed = None
+        try:
+            feed = EventFeed(self.url, self.store.get('openjarvis_key', ''))
+        except (OSError, ValueError):
+            feed = None
+
+        def listen():
+            try:
+                for event in feed.events():
+                    if event.get('type') == 'tool_call_start':
+                        data = event.get('data') or {}
+                        q.put(('tool', str(data.get('tool') or ''), data.get('arguments') if isinstance(data.get('arguments'), dict) else {}))
+            except (OSError, ValueError, struct.error):
+                pass
+
+        def answer():
+            try:
+                for piece in self.stream(messages, lambda: None, watch, timeout):
+                    q.put(('text', piece))
+                q.put(('end',))
+            except BaseException as e:   # handed to the caller's thread
+                q.put(('error', e))
+
+        if feed:
+            threading.Thread(target=listen, daemon=True).start()
+        threading.Thread(target=answer, daemon=True).start()
+        try:
+            while True:
+                check()
+                try:
+                    item = q.get(timeout=0.25)
+                except queue.Empty:
+                    continue
+                if item[0] == 'end':
+                    return
+                if item[0] == 'error':
+                    raise item[1]
+                yield item
+        finally:
+            if feed:
+                feed.close()
+
     # ---- approvals (OpenJarvis's own queue, shown as Cortana cards)
     def approvals(self, max_age=3.0):
         if time.monotonic() - self.cache['at'] < max_age:
@@ -181,9 +348,128 @@ class OpenJarvis:
         return {'ok': True, 'say': 'Approved.' if approve else 'Cancelled.'}
 
 
+def install_root():
+    return Path(os.environ.get('CORTANA_OPENJARVIS_DIR') or (Path.home() / 'OpenJarvis'))
+
+
+def find_uv():
+    """uv (and uvx next to it): on PATH, or where its installers put it, even before PATH refreshes."""
+    found = shutil.which('uv')
+    if found:
+        return found
+    home, local = Path.home(), Path(os.environ.get('LOCALAPPDATA') or (Path.home() / 'AppData' / 'Local'))
+    for p in (home / '.local' / 'bin' / 'uv.exe', home / '.cargo' / 'bin' / 'uv.exe', local / 'Microsoft' / 'WinGet' / 'Links' / 'uv.exe',
+              home / '.local' / 'bin' / 'uv'):
+        if p.is_file():
+            return str(p)
+    return ''
+
+
+def health():
+    """What a working OpenJarvis brain needs, for the checklist in Systems. Reads files only; never runs anything."""
+    root = install_root()
+    version = ''
+    try:
+        m = re.search(r'(?m)^version\s*=\s*"([^"]+)"', (root / 'pyproject.toml').read_text(encoding='utf-8', errors='replace'))
+        version = m.group(1) if m else ''
+    except OSError:
+        pass
+    venv = root / '.venv'
+    server = any(p.is_dir() for p in [venv / 'Lib' / 'site-packages' / 'fastapi', *venv.glob('lib/python3*/site-packages/fastapi')])
+    try:
+        config = config_path().read_text(encoding='utf-8', errors='replace')
+    except OSError:
+        config = None
+    return {'installed': bool(find_install()), 'version': version, 'server': server, 'uv': bool(find_uv()),
+            'git': bool(shutil.which('git')), 'config': config is not None, 'windows': bool(config and 'windows-mcp' in config)}
+
+
+class Updater:
+    """One-click update of the user's OpenJarvis folder (git pull + `uv sync --extra server`), run in the background.
+    Refuses when the folder has real edits of the user's; Windows line-ending noise and a regenerated uv.lock are stashed,
+    not lost. Installs uv with winget first when it is missing."""
+
+    def __init__(self, jarvis):
+        self.jarvis = jarvis
+        self.state = {'running': False, 'ok': None, 'message': ''}
+        self.lock = threading.Lock()
+
+    def start(self):
+        with self.lock:
+            if self.state['running']:
+                return dict(self.state)
+            self.state = {'running': True, 'ok': None, 'message': 'Checking OpenJarvis…'}
+        threading.Thread(target=self._run, daemon=True).start()
+        return dict(self.state)
+
+    def _say(self, text):
+        self.state['message'] = text
+
+    @staticmethod
+    def _cmd(args, cwd=None, timeout=900):
+        r = subprocess.run(args, cwd=cwd, capture_output=True, text=True, timeout=timeout, creationflags=HIDDEN,
+                           encoding='utf-8', errors='replace')
+        if r.returncode:
+            tail = ' '.join((r.stderr or r.stdout or '').split())[-220:]
+            raise RuntimeError(f"{Path(args[0]).name} {' '.join(args[1:3])} failed: {tail or 'exit code ' + str(r.returncode)}")
+        return r.stdout
+
+    def _run(self):
+        root, restart = install_root(), False
+        try:
+            git = shutil.which('git')
+            if not git:
+                raise RuntimeError('Git is not installed. Get it from git-scm.com, then try again.')
+            if not (root / '.git').is_dir():
+                raise RuntimeError(f'No OpenJarvis download found in {root}.')
+            uv = find_uv()
+            if not uv:
+                winget = shutil.which('winget')
+                if not winget:
+                    raise RuntimeError('uv is missing and winget is not available. Install uv from astral.sh/uv, then try again.')
+                self._say('Installing uv (OpenJarvis and Windows control need it)…')
+                self._cmd([winget, 'install', '--id', 'astral-sh.uv', '-e', '--silent',
+                           '--accept-source-agreements', '--accept-package-agreements'], timeout=600)
+                uv = find_uv()
+                if not uv:
+                    raise RuntimeError('uv was installed but Cortana cannot find it yet. Restart Cortana and try again.')
+            changed = [f for f in self._cmd([git, 'diff', '--ignore-cr-at-eol', '--name-only'], cwd=root).split() if f != 'uv.lock']
+            if changed:
+                raise RuntimeError('Your OpenJarvis folder has your own edits (' + ', '.join(changed[:3]) + '), so Cortana will not update it.')
+            if self.jarvis.alive():
+                p = self.jarvis.started
+                if not (p and p.poll() is None):
+                    raise RuntimeError('OpenJarvis is running outside Cortana. Close it, then try again.')
+                self._say('Stopping OpenJarvis…')
+                p.terminate()
+                try:
+                    p.wait(15)
+                except subprocess.TimeoutExpired:
+                    p.kill()
+                self.jarvis.started, restart = None, True
+            before = self._cmd([git, 'log', '-1', '--format=%h'], cwd=root).strip()
+            if self._cmd([git, 'status', '--porcelain', '--untracked-files=no'], cwd=root).strip():
+                self._cmd([git, 'stash', 'push', '--message', 'Cortana: before updating OpenJarvis (line endings / uv.lock)'], cwd=root)
+            self._say('Downloading the latest OpenJarvis…')
+            self._cmd([git, 'pull', '--ff-only'], cwd=root, timeout=600)
+            after = self._cmd([git, 'log', '-1', '--format=%h'], cwd=root).strip()
+            self._say('Installing OpenJarvis and its server (this can take a few minutes)…')
+            self._cmd([uv, 'sync', '--extra', 'server'], cwd=root, timeout=1800)
+            if not find_install():
+                raise RuntimeError('The update finished but jarvis.exe is missing from the OpenJarvis folder.')
+            v = health()['version']
+            done = f'OpenJarvis is up to date{" (" + v + ")" if v else ""}.' if before == after else f'OpenJarvis updated to {v or after}.'
+            self.state = {'running': False, 'ok': True, 'message': done}
+        except (OSError, RuntimeError, subprocess.TimeoutExpired) as e:
+            self.state = {'running': False, 'ok': False, 'message': str(e)[:300] or 'The update failed.'}
+        finally:
+            if restart or self.jarvis.store.get('brain', 'cortana') == 'openjarvis':
+                threading.Thread(target=self.jarvis.ensure_running, daemon=True).start()
+
+
 def find_install():
     """The user's OpenJarvis install: ~/OpenJarvis/.venv/Scripts/jarvis.exe (Windows) or .venv/bin/jarvis."""
-    root = Path(os.environ.get('CORTANA_OPENJARVIS_DIR') or (Path.home() / 'OpenJarvis'))
+    root = install_root()
     for p in (root / '.venv' / 'Scripts' / 'jarvis.exe', root / '.venv' / 'bin' / 'jarvis'):
         if p.is_file():
             return p

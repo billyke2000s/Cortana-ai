@@ -2,6 +2,12 @@
 
 All notable changes. Dates are UK time.
 
+## [1.8.3] - 2026-12-14
+
+- Live progress with the OpenJarvis brain: while OpenJarvis works, Cortana shows each step ("Opening an app", "Clicking", "Running a command", "Searching the web"…) and says "On it, Chief." once, instead of staying silent until the whole task is done.
+- Systems → Brain shows an OpenJarvis checklist (installed and version, server part, uv, settings, full Windows control, running) and an **Update OpenJarvis** button that downloads and installs the latest OpenJarvis with its server part, installing uv first if needed. Your own edits in the OpenJarvis folder are never overwritten.
+- Windows control works straight after uv is installed: Cortana gives OpenJarvis uv's folder when she starts it.
+
 ## [1.8.2] - 2026-12-14
 
 - With the OpenJarvis brain and Full access both on, OpenJarvis now gets full PC control through Windows-MCP: commands (PowerShell), files, registry, processes, mouse and keyboard, with no approval card (owner request). It is set up automatically when both switches are on; an older restricted setup is upgraded. Phone requests still never reach OpenJarvis.

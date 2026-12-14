@@ -2,6 +2,12 @@
 
 _Last updated 14 December 2026._
 
+## 1.8.3: live OpenJarvis progress and in-app setup (D-047)
+
+- Offline suite on Linux: 170 tests, OK. New: live tool labels and one spoken acknowledgement from a fake OpenJarvis events feed; replies without the feed; the Systems checklist; the updater run with real git against temporary repositories and a fake uv (update, already up to date, the user's own edits left alone and nothing stashed, missing download).
+- End-to-end on Linux with real upstream OpenJarvis (2bc027f) and a fake model that calls a tool: Cortana's events client received `calculator` as a tool event before the answer text.
+- **[Unverified]**: the updater on Windows (git, winget installing uv, `uv sync --extra server` on the owner's 0.1.1 folder), the Systems checklist and button in the real window, and progress timing with the real 9B model.
+
 ## 1.8.2: OpenJarvis full PC control (D-046)
 
 **Released:** [v1.8.2](https://github.com/billyke2000s/Cortana-ai/releases/tag/v1.8.2), built from `2bad0d1` in Actions run 49201331778 (UI check, Windows build + offline suite, real `qwen3.5:4b` and `qwen3.5:9b` model checks: all passed). `Cortana.exe` SHA-256 `32b4d9679db01e7a9c51214d02bd7d01b11c1ece7b59cc0ddf994bd66cc48995`.

@@ -70,6 +70,7 @@ button,select{touch-action:manipulation}
 .pg-err{color:#ffaaaa!important;font-size:13px}
 .pg-ok{color:#7dffb0;font-size:11px;letter-spacing:.08em;margin-left:6px}
 .pg-list{list-style:none;padding:0!important;margin:0 0 6px!important}
+.pg-checklist li{padding:2px 0;font-size:13px}.pg-checklist .pg-ok{color:#7fd8ff}.pg-checklist .pg-bad{color:#ffb36b}
 .pg-item{display:flex;align-items:center;gap:8px;padding:8px 6px 8px 10px;margin:0 0 6px!important;border:1px solid rgba(92,200,255,.22);border-radius:8px;background:rgba(8,28,64,.55)}
 .pg-item.pg-fired{border-color:rgba(255,200,120,.6);box-shadow:0 0 12px rgba(255,190,90,.2)}
 .pg-ico{flex:none;min-width:22px;text-align:center;color:var(--cyan-hi);font-family:Rajdhani,sans-serif;font-size:13px}

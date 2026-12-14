@@ -126,6 +126,9 @@ class Handler(SimpleHTTPRequestHandler):
                 except OSError as e:raise ValueError("Couldn't edit OpenJarvis's settings: "+str(e)[:100])
                 runtime.jarvis.restart_if_started()   # Cortana started it: restart so the new tools load
                 return self.send_json({'ok':True,'message':message})
+            if self.path=='/api/jarvis/update':   # download and install the latest OpenJarvis into ~/OpenJarvis (PC only)
+                if not self.local:raise ValueError('Update OpenJarvis on the PC itself.')
+                return self.send_json(runtime.jarvis.updater.start())
             if self.path=='/api/metrics':
                 value=data.get('playback_ms')
                 if not isinstance(value,(int,float)) or not 0<=value<=600000:raise ValueError('Invalid playback timing.')
