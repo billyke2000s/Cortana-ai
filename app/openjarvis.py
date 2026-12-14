@@ -372,6 +372,8 @@ def find_uv():
               home / '.local' / 'bin' / 'uv'):
         if p.is_file():
             return str(p)
+    for p in sorted((local / 'Microsoft' / 'WinGet' / 'Packages').glob('astral-sh.uv*/uv.exe')):   # winget without its Links folder
+        return str(p)
     return ''
 
 
@@ -438,8 +440,12 @@ class Updater:
                 if not winget:
                     raise RuntimeError('uv is missing and winget is not available. Install uv from astral.sh/uv, then try again.')
                 self._say('Installing uv (OpenJarvis and Windows control need it)…')
-                self._cmd([winget, 'install', '--id', 'astral-sh.uv', '-e', '--silent',
-                           '--accept-source-agreements', '--accept-package-agreements'], timeout=600)
+                try:
+                    self._cmd([winget, 'install', '--id', 'astral-sh.uv', '-e', '--silent',
+                               '--accept-source-agreements', '--accept-package-agreements'], timeout=600)
+                except RuntimeError as e:   # winget also fails when uv is already installed; look for it before giving up
+                    if not find_uv():
+                        raise RuntimeError('Installing uv failed: ' + str(e)[-160:])
                 uv = find_uv()
                 if not uv:
                     raise RuntimeError('uv was installed but Cortana cannot find it yet. Restart Cortana and try again.')

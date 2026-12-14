@@ -1,6 +1,8 @@
 """Companion release regression checks; no network or native voice required."""
 import json
 import os
+import sys
+from shutil import which as shutil_which
 import sqlite3
 import tarfile
 import tempfile
@@ -919,9 +921,11 @@ class OpenJarvisSetupTests(unittest.TestCase):
         import openjarvis;self.oj=openjarvis
         self.tmp=tempfile.TemporaryDirectory();self.addCleanup(self.tmp.cleanup);t=Path(self.tmp.name)
         self.root=t/'OpenJarvis';self.cfg=t/'.openjarvis'/'config.toml';self.bin=t/'bin';self.bin.mkdir()
-        env={'CORTANA_OPENJARVIS_DIR':str(self.root),'CORTANA_OPENJARVIS_CONFIG':str(self.cfg),'HOME':str(t),'LOCALAPPDATA':str(t),
+        env={'CORTANA_OPENJARVIS_DIR':str(self.root),'CORTANA_OPENJARVIS_CONFIG':str(self.cfg),'HOME':str(t),'USERPROFILE':str(t),'LOCALAPPDATA':str(t),
              'PATH':str(self.bin)+os.pathsep+os.environ.get('PATH',''),'GIT_AUTHOR_NAME':'t','GIT_AUTHOR_EMAIL':'t@t','GIT_COMMITTER_NAME':'t','GIT_COMMITTER_EMAIL':'t@t'}
         p=patch.dict(os.environ,env);p.start();self.addCleanup(p.stop)
+        w=patch.object(self.oj.shutil,'which',lambda name,*a,**k:None if name=='winget' else shutil_which(name,*a,**k))   # never the real winget
+        w.start();self.addCleanup(w.stop)
 
     def git(self,*args,cwd=None):
         import subprocess;return subprocess.run(['git',*args],cwd=cwd,check=True,capture_output=True,text=True).stdout
@@ -932,8 +936,14 @@ class OpenJarvisSetupTests(unittest.TestCase):
         self.git('init','-q','-b','main',cwd=up);(up/'pyproject.toml').write_text('[project]\nname = "openjarvis"\nversion = "0.1.1"\n')
         (up/'uv.lock').write_text('lock 1\n');self.git('add','.',cwd=up);self.git('commit','-qm','v0.1.1',cwd=up)
         self.git('clone','-q',str(up),str(self.root));self.up=up
-        uv=self.bin/'uv';uv.write_text('#!/bin/sh\n[ "$1 $2 $3" = "sync --extra server" ] || exit 3\nmkdir -p .venv/bin .venv/lib/python3.12/site-packages/fastapi\n'
-                                     'touch .venv/bin/jarvis\necho "$@" > .venv/uv-args\n');uv.chmod(0o755)
+        # fake uv: a Python script, started by uv (POSIX) or uv.cmd (Windows), that builds .venv like `uv sync --extra server`
+        (self.bin/'fake_uv.py').write_text('import os,sys\nif sys.argv[1:4]!=["sync","--extra","server"]:sys.exit(3)\n'
+            'for d in (".venv/bin",".venv/Scripts",".venv/Lib/site-packages/fastapi",".venv/lib/python3.12/site-packages/fastapi"):os.makedirs(d,exist_ok=True)\n'
+            'for f in (".venv/bin/jarvis",".venv/Scripts/jarvis.exe"):open(f,"w").close()\n'
+            'open(".venv/uv-args","w").write(" ".join(sys.argv[1:]))\n')
+        if os.name=='nt':(self.bin/'uv.cmd').write_text(f'@"{sys.executable}" "%~dp0fake_uv.py" %*\r\n')
+        else:
+            uv=self.bin/'uv';uv.write_text(f'#!/bin/sh\nexec "{sys.executable}" "$(dirname "$0")/fake_uv.py" "$@"\n');uv.chmod(0o755)
 
     def release(self,version):
         (self.up/'pyproject.toml').write_text(f'[project]\nname = "openjarvis"\nversion = "{version}"\n')
@@ -960,7 +970,7 @@ class OpenJarvisSetupTests(unittest.TestCase):
         h=self.oj.health()
         self.assertEqual((h['installed'],h['server'],h['config'],h['windows']),(False,False,False,False))
         self.make_install();self.oj.add_windows_control(self.cfg)
-        (self.root/'.venv'/'bin').mkdir(parents=True);(self.root/'.venv'/'bin'/'jarvis').touch()
+        for exe in ('bin/jarvis','Scripts/jarvis.exe'):(self.root/'.venv'/exe).parent.mkdir(parents=True,exist_ok=True);(self.root/'.venv'/exe).touch()
         h=self.oj.health()
         self.assertEqual((h['installed'],h['version'],h['server'],h['uv'],h['config'],h['windows']),(True,'0.1.1',False,True,True,True))
 
@@ -981,6 +991,22 @@ class OpenJarvisSetupTests(unittest.TestCase):
         self.assertFalse(state['ok']);self.assertIn('your own edits',state['message'])
         self.assertEqual((self.root/'pyproject.toml').read_text(),'# my change\n')
         self.assertEqual(self.git('stash','list',cwd=self.root),'')
+
+    def test_winget_saying_already_installed_is_not_an_error(self):
+        self.make_install()
+        winget=self.bin/'fake_winget.py';winget.write_text('import sys;print("Found an existing package already installed.");sys.exit(1)\n')
+        calls=[]
+        def which(name,*a,**k):
+            if name=='uv' and not calls:return None   # not on PATH before winget runs
+            if name=='winget':calls.append(1);return 'winget'
+            return shutil_which(name,*a,**k)
+        real_cmd=self.oj.Updater._cmd
+        def cmd(args,cwd=None,timeout=900):
+            if args[0]=='winget':return real_cmd([sys.executable,str(winget)],cwd,timeout)
+            return real_cmd(args,cwd,timeout)
+        with patch.object(self.oj.shutil,'which',which),patch.object(self.oj.Updater,'_cmd',staticmethod(cmd)):
+            state=self.run_update()
+        self.assertEqual(calls,[1]);self.assertTrue(state['ok'],state['message'])
 
     def test_update_explains_missing_tools(self):
         state=self.run_update();self.assertFalse(state['ok']);self.assertIn('No OpenJarvis download',state['message'])

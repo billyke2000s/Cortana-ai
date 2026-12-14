@@ -109,6 +109,7 @@ jobs:
           path: dist
       - uses: softprops/action-gh-release@v2
         with:
+          # v1.8.3: second build, after fixing the Windows-only test failures in run 49219607395
           tag_name: ${{ github.event.inputs.tag || (github.ref == 'refs/heads/main' && 'v1.8.3') || github.ref_name }}
           target_commitish: ${{ github.sha }}
           name: Cortana ${{ github.event.inputs.tag || (github.ref == 'refs/heads/main' && 'v1.8.3') || github.ref_name }}
