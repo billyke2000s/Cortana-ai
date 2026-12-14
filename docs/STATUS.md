@@ -4,6 +4,8 @@ _Last updated 14 December 2026._
 
 ## 1.8.1: OpenJarvis brain restored (D-045)
 
+**Released:** [v1.8.1](https://github.com/billyke2000s/Cortana-ai/releases/tag/v1.8.1), built from `4b422e9` in Actions run 49194994609 (UI check, Windows build + offline suite, real `qwen3.5:4b` and `qwen3.5:9b` model checks: all passed). `Cortana.exe` SHA-256 `0e59f0b32792a946159347efd9f2ec702848584b33ae603facdf25caf67afb82`.
+
 - Offline suite on Linux: `python -m unittest discover -s tests` ran 156 tests, OK. This includes the 1.8 OpenJarvis tests (with a fake OpenJarvis server) and a new check of the starter config's system prompt.
 - End-to-end on Linux against real upstream OpenJarvis (commit 2bc027f, installed with the `server` extra) and the test Ollama: Cortana's starter config loaded (agent `orchestrator`, model `qwen3.5:9b`, 17 tools); `/health`, `/v1/info`, `/v1/approvals/pending` and streamed chat worked through `app/openjarvis.py`; the system prompt starts with Cortana's identity, not OpenJarvis's. With Windows-MCP added, the config still loaded; OpenJarvis logged that it couldn't reach Windows-MCP because `uvx` isn't available on Linux. It carried on without it.
 - On the owner's PC (read-only check, 14 December): `~/OpenJarvis` is version 0.1.1 (June 2026) with `.venv/Scripts/jarvis.exe`; `~/.openjarvis` has no `config.toml`. Updating OpenJarvis before use is recommended.
