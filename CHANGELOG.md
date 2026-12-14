@@ -7,6 +7,7 @@ All notable changes. Dates are UK time.
 - Live progress with the OpenJarvis brain: while OpenJarvis works, Cortana shows each step ("Opening an app", "Clicking", "Running a command", "Searching the web"…) and says "On it, Chief." once, instead of staying silent until the whole task is done.
 - Systems → Brain shows an OpenJarvis checklist (installed and version, server part, uv, settings, full Windows control, running) and an **Update OpenJarvis** button that downloads and installs the latest OpenJarvis with its server part, installing uv first if needed. Your own edits in the OpenJarvis folder are never overwritten.
 - Windows control works straight after uv is installed: Cortana gives OpenJarvis uv's folder when she starts it.
+- Cortana's OpenJarvis settings now offer only tools that work on a normal Windows install (web search, web requests, code, files, PDFs, calculator, thinking, memory). The browser tools (need Playwright), Apple Calendar (Mac only), weather (Cortana does that herself) and notes search (nothing indexed) are gone. The tool descriptions OpenJarvis sends the model on every step shrink from about 9,000 to 3,900 characters. Settings written by an earlier Cortana are upgraded (backup kept); a list you edited yourself is left alone.
 
 ## [1.8.2] - 2026-12-14
 

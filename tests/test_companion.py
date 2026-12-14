@@ -984,3 +984,21 @@ class OpenJarvisSetupTests(unittest.TestCase):
 
     def test_update_explains_missing_tools(self):
         state=self.run_update();self.assertFalse(state['ok']);self.assertIn('No OpenJarvis download',state['message'])
+
+    def test_starter_tools_work_on_windows_and_old_lists_are_upgraded(self):
+        """D-048: every enabled tool costs prompt space each turn, so only tools that work after `uv sync --extra server`."""
+        import tomllib
+        tools=self.oj.STARTER_TOOLS
+        for gone in ('browser_navigate','calendar_upcoming','get_weather','knowledge_search','shell_exec'):self.assertNotIn(gone,tools)
+        self.oj.setup_config('http://127.0.0.1:11434','qwen3.5:9b',self.cfg)
+        self.assertEqual(tomllib.loads(self.cfg.read_text())['tools']['enabled'],tools)
+        old=self.cfg.read_text().replace(json.dumps(tools),json.dumps(self.oj.OLD_STARTER_TOOLS[0]));self.cfg.write_text(old)
+        self.assertEqual(self.oj.setup_config('http://127.0.0.1:11434','qwen3.5:9b',self.cfg),'OpenJarvis settings updated for Cortana.')
+        self.assertEqual(tomllib.loads(self.cfg.read_text())['tools']['enabled'],tools)
+        self.assertEqual(Path(str(self.cfg)+'.cortana-backup').read_text(),old)
+        self.assertFalse(self.oj.upgrade_tools(self.cfg))   # already current
+        edited=old.replace('"calculator", ','');self.cfg.write_text(edited)   # the user's own list stays
+        self.assertFalse(self.oj.upgrade_tools(self.cfg));self.assertEqual(self.cfg.read_text(),edited)
+        mine='[tools]\nenabled = '+json.dumps(self.oj.OLD_STARTER_TOOLS[0])+'\n';self.cfg.write_text(mine)   # not written by Cortana
+        self.assertFalse(self.oj.upgrade_tools(self.cfg));self.assertEqual(self.cfg.read_text(),mine)
+

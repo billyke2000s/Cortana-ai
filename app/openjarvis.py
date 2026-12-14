@@ -15,10 +15,16 @@ LOOPBACK = re.compile(r'^http://(127\.0\.0\.1|localhost|\[::1\]):(\d{2,5})/?$')
 # Full PC control with no approval step (owner request, D-046): every Windows-MCP tool, including PowerShell, FileSystem,
 # Registry and Process. OpenJarvis runs MCP tools without asking. Only added when Full access is on.
 WINDOWS_MCP = {'name': 'windows', 'command': 'uvx', 'args': ['windows-mcp', 'serve']}
-# Tools for a Cortana-ready OpenJarvis (its server never runs shell_exec: that needs an interactive confirmation).
-STARTER_TOOLS = ['web_search', 'browser_navigate', 'browser_axtree', 'browser_click', 'browser_type', 'browser_extract', 'http_request',
-                 'code_interpreter', 'file_read', 'pdf_extract', 'calculator', 'think', 'memory_store', 'memory_search',
-                 'knowledge_search', 'get_weather', 'calendar_upcoming']
+# Tools for a Cortana-ready OpenJarvis: only ones that work after `uv sync --extra server` on Windows, because every
+# enabled tool's description goes to the model on every turn (D-048). Not included: browser_* (need Playwright, a separate
+# extra; Windows-MCP drives the real browser), calendar_upcoming (Apple Calendar, macOS only), get_weather (Cortana answers
+# weather herself), knowledge_search (nothing is indexed). Its server never runs shell_exec (needs interactive confirmation).
+STARTER_TOOLS = ['web_search', 'http_request', 'code_interpreter', 'file_read', 'pdf_extract', 'calculator', 'think',
+                 'memory_store', 'memory_search']
+# Lists that earlier Cortana versions wrote; such a line is upgraded to STARTER_TOOLS (an edited list is left alone).
+OLD_STARTER_TOOLS = (['web_search', 'browser_navigate', 'browser_axtree', 'browser_click', 'browser_type', 'browser_extract',
+                      'http_request', 'code_interpreter', 'file_read', 'pdf_extract', 'calculator', 'think', 'memory_store',
+                      'memory_search', 'knowledge_search', 'get_weather', 'calendar_upcoming'],)
 
 
 HIDDEN = 0x08000000 if os.name == 'nt' else 0   # CREATE_NO_WINDOW
@@ -204,6 +210,10 @@ class OpenJarvis:
         exe = find_install()
         if not exe or not self.spawn:
             return False
+        try:
+            upgrade_tools()   # settings from an earlier Cortana: offer only the tools that work (D-048)
+        except OSError:
+            pass
         if not self.started or self.started.poll() is not None:
             port = urllib.parse.urlsplit(self.url).port or 8000
             env = None
@@ -487,7 +497,7 @@ def setup_config(ollama_url, model, path=None, port=8000):
     An existing config is never replaced. Returns a message."""
     path = Path(path or config_path())
     if path.exists():
-        return 'OpenJarvis already has settings; Cortana left them as they are.'
+        return 'OpenJarvis settings updated for Cortana.' if upgrade_tools(path) else 'OpenJarvis already has settings; Cortana left them as they are.'
     if not re.match(r'^http://(127\.0\.0\.1|localhost):\d{2,5}$', str(ollama_url)):
         ollama_url = 'http://127.0.0.1:11434'
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -518,6 +528,24 @@ host = "127.0.0.1"
 port = {int(port)}
 ''', encoding='utf-8')
     return 'OpenJarvis is set up for Cortana.'
+
+
+def upgrade_tools(path=None):
+    """In a config Cortana wrote, replace an earlier starter tool list with the current one. True when changed."""
+    path = Path(path or config_path())
+    try:
+        text = path.read_text(encoding='utf-8')
+    except OSError:
+        return False
+    if not text.startswith('# Written by Cortana'):
+        return False
+    for old in OLD_STARTER_TOOLS:
+        line = 'enabled = ' + json.dumps(old)
+        if line in text:
+            path.with_name(path.name + '.cortana-backup').write_text(text, encoding='utf-8')
+            path.write_text(text.replace(line, 'enabled = ' + json.dumps(STARTER_TOOLS), 1), encoding='utf-8')
+            return True
+    return False
 
 
 def _is_windows_mcp(server):

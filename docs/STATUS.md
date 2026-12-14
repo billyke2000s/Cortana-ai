@@ -6,6 +6,7 @@ _Last updated 14 December 2026._
 
 - Offline suite on Linux: 170 tests, OK. New: live tool labels and one spoken acknowledgement from a fake OpenJarvis events feed; replies without the feed; the Systems checklist; the updater run with real git against temporary repositories and a fake uv (update, already up to date, the user's own edits left alone and nothing stashed, missing download).
 - End-to-end on Linux with real upstream OpenJarvis (2bc027f) and a fake model that calls a tool: Cortana's events client received `calculator` as a tool event before the answer text.
+- Against real upstream OpenJarvis: the trimmed starter tools loaded (9 tools, 3,893 characters of tool descriptions per model call, down from 17 tools and 9,036). Offline suite: 171 tests, OK.
 - **[Unverified]**: the updater on Windows (git, winget installing uv, `uv sync --extra server` on the owner's 0.1.1 folder), the Systems checklist and button in the real window, and progress timing with the real 9B model.
 
 ## 1.8.2: OpenJarvis full PC control (D-046)
